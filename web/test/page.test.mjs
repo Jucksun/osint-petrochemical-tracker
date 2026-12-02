@@ -47,10 +47,11 @@ async function makePage(replies) {
   const ratio = (await readFile(path.join(PUB, "ratio.js"), "utf8")).replace(/^import .*$/gm, "").replace(/^export /gm, "");
   const civicView = (await readFile(path.join(PUB, "civic-view.js"), "utf8")).replace(/^import .*$/gm, "").replace(/^export /gm, "");
   const intents = (await readFile(path.join(PUB, "intents.js"), "utf8")).replace(/^export /gm, "");
+  const investigation = (await readFile(path.join(PUB, "investigation.js"), "utf8")).replace(/^import .*$/gm, "").replace(/^export /gm, "");
   const app = (await readFile(path.join(PUB, "app.js"), "utf8")).replace(/^import .*$/gm, "");
   if (!w.TextDecoder) w.TextDecoder = TextDecoder;
   w.open = (u) => { calls.opened = (calls.opened || []).concat(u); };
-  w.eval(render + "\n" + ratio + "\n" + civicView + "\n" + intents + "\n" + app);
+  w.eval(render + "\n" + ratio + "\n" + civicView + "\n" + intents + "\n" + investigation + "\n" + app);
   const until = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error("timeout waiting for UI"); };
   const ask = (text) => { w.document.querySelector("#prompt").value = text; w.document.querySelector("#form").dispatchEvent(new w.Event("submit", { cancelable: true, bubbles: true })); };
   await until(() => w.document.querySelector(".suggest button"));
@@ -230,4 +231,28 @@ test("AI match check: dossier shows the score and the toggle hides rejected link
   d.querySelector("#list li").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   const sel = facs.find((x) => x.id === d.querySelector("#list li").dataset.id);
   if (sel.ai) assert.match(d.querySelector("#dossier .ai").textContent, new RegExp(`AI match check[^:]*: ${Math.round(sel.ai.score * 100)}%`));
+});
+
+test("investigate: the plan and steps show live, then the report, facts and a PDF link", { skip }, async () => {
+  const { d, until, ask } = await makePage([
+    JSON.stringify([{ tool: "facility_detail", args: { id: "BAYTOWN REFINERY" }, why: "get the record" }]),
+    "DONE",
+    "## Summary\nAgency-reported penalties are on record [1].",
+  ]);
+  // Civic lookups would go to public APIs: answer them locally.
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ results: [] }));
+  try {
+  ask("investigate Exxon Baytown refinery");
+  const pdf = await until(() => d.querySelector('.inv-report a.filecard[href^="/print.html?inv="]'), 8000);
+  const steps = [...d.querySelectorAll(".inv-steps li")];
+  assert.ok(steps.length >= 4, "the plan is shown as a checklist");
+  assert.ok(steps.some((li) => li.className === "st-done" && /facility_detail/.test(li.textContent)));
+  assert.match(d.querySelector(".inv-report").textContent, /Agency-reported penalties/);
+  assert.match(d.querySelector(".inv-facts").textContent, /Link tier/);
+  assert.ok(d.querySelector(".inv-report a.cite"), "citations link to sources");
+  assert.match(d.querySelector("#dossier h3").textContent, /BAYTOWN/);
+  const key = new URL(pdf.href).searchParams.get("inv");
+  assert.ok(JSON.parse(d.defaultView.localStorage.getItem("petrochem.inv." + key)).report);
+  } finally { globalThis.fetch = real; }
 });

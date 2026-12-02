@@ -9,18 +9,48 @@ public/            static site + data (served by Cloudflare, no server)
   index.html app.js style.css render.js
   intents.js       instant navigation: simple "go there" requests answered in the browser, no AI call
   print.html print.js print.css report.js   per-facility PDF export (flyer or data breakdown)
+  investigation.js printable AI investigation report (print.html?inv=...)
   data/*.json      exported from DuckDB by scripts/export_data.py
 src/               the Worker (only /api/* runs it)
   worker.js        routes, validation, rate limit, same-origin check
   agent.js         tool-calling loop + system prompt, streaming, parallel tools
+  investigate.js   agentic investigations: plan -> run tools -> follow-ups -> cited report
   tools.js         find_facilities, aggregate, facility_detail, search_documents, revenue_vs_fines,
                    representatives, comment_periods (data) and open_facility, set_filters,
                    open_panel, make_pdf, show_on_map, show_satellite, export_csv (navigation)
   llm.js           Workers AI (or any OpenAI-compatible API) client with streaming + model fallback
   search.js        BM25 keyword search      verify.js  answer checks
   civic.js         /api/civic: representatives + open comment periods per facility
+eval/              AI evaluation: questions.json, run.mjs (runner), score.mjs (checks) -> public/data/eval.json
 test/              npm test
 ```
+
+## AI investigations
+
+Type `investigate <facility or company>` in the terminal (for example `investigate Exxon's Baytown refinery`,
+`investigate Dow`, or `investigate this` with a dossier open), or press **Investigate** in a dossier.
+The analyst then works like a small research agent, and every step shows live in the terminal:
+
+1. **Find the target.** The facility or corporate family is matched from the data, without AI.
+2. **Plan.** The AI picks 4 to 7 lookups from the analyst's tools and says why for each one. If its plan is
+   missing or unusable, a standard plan is used, and essential lookups (the facility record, revenue vs
+   fines, elected officials) are always included.
+3. **Run.** The lookups run in parallel. Each one has a 15 second limit, so a slow public API cannot stall the run.
+4. **Follow up.** The AI reads the findings and may ask for up to 2 more lookups (marked "AI follow-up").
+5. **Write.** The AI writes a report with fixed sections (summary, compliance record, link confidence,
+   fines vs revenue, who is accountable, how to take action, open questions) using only the lookup
+   results, with [n] citations. The usual automatic checks flag dollar amounts or IDs that are not in the records.
+
+The finished report has a **fact box** built straight from the data (not by the AI), map highlights, an aerial
+image and an **Investigation report (PDF)** link. That opens `print.html?inv=...` with the report, the
+"How this report was made" log and full sources; pick **Save as PDF**. The report is kept in the browser
+(the last 5), so nothing is stored on the server.
+
+It stays free and degrades gracefully: it uses the same free models and model picker as the analyst (the
+Thorough option counts one question against its daily limit). If every model fails, the report is built
+from the findings without AI and says so. A finished report is cached for an hour per target, so running
+the same demo again is instant and replays the steps. `/api/investigate` allows 4 investigations a
+minute per visitor; add it to the Cloudflare rate-limiting rule as well (see below).
 
 ## PDF export (flyer / data breakdown)
 
@@ -66,7 +96,7 @@ The repo also has `.github/workflows/deploy-web.yml` (optional): add repo secret
 Workers AI bills per use, and `/api/chat` is public. The Worker already limits message size,
 history, tool steps, cross-origin calls and does a soft per-instance rate limit. For a hard limit:
 Cloudflare > the zone > **Security > WAF > Rate limiting rules** > new rule:
-`http.host eq "petrochemicals.jacksonsobservatory.com" and http.request.uri.path eq "/api/chat"`,
+`http.host eq "petrochemicals.jacksonsobservatory.com" and http.request.uri.path in {"/api/chat" "/api/investigate"}`,
 20 requests per minute per IP, action Block. Check Workers AI usage in the dashboard after launch.
 
 ## Refresh the data
@@ -151,6 +181,12 @@ Free models do not always follow the `<tool>{...}</tool>` format. Llama 4 Scout,
 also reads bare JSON, broken JSON that names a real tool, and `tool_name(key=value)` calls. If a reply
 still has no usable call (or states facts without looking anything up), it asks the model once more in
 the exact format, then hands the question to the next model in `CHAT_MODELS`.
+
+## AI report card (evaluation)
+
+`/eval.html` shows how well the analyst does on 16 fixed test questions: answer accuracy, how often it uses
+the right tool, clean tool calls, fallback rate and speed, per model option. To refresh it: GitHub > Actions tab >
+**Evaluate the AI** > Run workflow (no keys needed). Questions, checks and options are in `eval/README.md`.
 
 ## Model picker and daily limits
 

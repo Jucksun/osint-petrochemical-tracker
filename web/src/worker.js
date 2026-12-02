@@ -1,5 +1,6 @@
-// Cloudflare Worker: /api/chat (AI analyst), /api/civic (representatives + comment periods), /api/export.csv, /api/health. Everything else is static.
+// Cloudflare Worker: /api/chat (AI analyst), /api/investigate (agentic investigation report), /api/civic (representatives + comment periods), /api/export.csv, /api/health. Everything else is static.
 import { runAgent } from "./agent.js";
+import { resolveTarget, runInvestigation } from "./investigate.js";
 import { civicFor } from "./civic.js";
 import { loadData } from "./data.js";
 import { chainFor, modelOptions, remaining, take } from "./models.js";
@@ -59,7 +60,8 @@ async function chat(req, env, url, exec) {
   const options = modelOptions(env);
   let option = options.find((o) => o.id === body.model) || options[0], notice = "";
   const cache = globalThis.caches?.default;
-  const cacheable = cache && !history.length && !(screen && (screen.selected || screen.q || screen.company || screen.state));
+  // fresh: true skips the answer cache, so the evaluation run (eval/run.mjs) measures real answers and speed.
+  const cacheable = cache && body.fresh !== true && !history.length && !(screen && (screen.selected || screen.q || screen.company || screen.state));
   let key = cacheable ? await answerKey(url, chainFor(option, env), data, message) : null;
   let hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
   if (!hit && option !== options[0] && !(await take(option, ip, url.origin))) {
@@ -108,6 +110,71 @@ async function chat(req, env, url, exec) {
   return new Response(readable, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
 }
 
+// Agentic investigation of one facility or company: plan, run the tools, write a cited report.
+// Streams the plan and every step as NDJSON. A finished report is cached for an hour per target,
+// so repeating a demo is instant and does not use the free AI allowance again.
+const INVESTIGATION_TTL = 3600;
+async function investigate(req, env, url, exec) {
+  if (!sameOrigin(req, url)) return json({ error: "Cross-origin requests are not allowed." }, 403);
+  const ip = req.headers.get("cf-connecting-ip") || "anon";
+  // An investigation costs about 4 model calls, so it has its own, tighter limit.
+  if (limited("inv:" + ip, Date.now(), 4)) return json({ error: "Too many investigations. Wait a minute and try again." }, 429);
+  const raw = await req.text();
+  if (raw.length > 4_000) return json({ error: "Request too large." }, 413);
+  let body;
+  try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400); }
+  const target = typeof body.target === "string" ? body.target.trim().slice(0, 200) : "";
+  const screen = body.screen && typeof body.screen === "object" ? body.screen : null;
+  if (!target && !screen?.selected) return json({ error: "Say what to investigate, for example: investigate ExxonMobil Baytown." }, 400);
+  let data;
+  try { data = await loadData(env, req.url); } catch (e) { return json({ error: "Data files could not be loaded.", detail: String(e?.message || e).slice(0, 300) }, 500); }
+  const civic = (f) => cachedCivic(f, data, env, url, exec);
+  const options = modelOptions(env);
+  let option = options.find((o) => o.id === body.model) || options[0], notice = "";
+  const cache = globalThis.caches?.default;
+  const t = resolveTarget(data, target, screen?.selected);
+  const tkey = t.kind === "facility" ? `f:${t.facility.id}` : t.kind === "company" ? `c:${t.company.key}` : null;
+  const keyFor = async (o) => (cache && tkey && body.fresh !== true ? answerKey(url, chainFor(o, env), data, `investigate|${tkey}`) : null);
+  let key = await keyFor(option);
+  let hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
+  if (!hit && option !== options[0] && !(await take(option, ip, url.origin))) {
+    notice = `Daily limit reached for ${option.label}. Investigated with ${options[0].label} instead; it resets at midnight UTC.`;
+    option = options[0];
+    key = await keyFor(option);
+    hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
+  }
+  const run = { civic, screen, models: chainFor(option, env), maxTokens: Math.max(1400, option.max_tokens), roundMs: option.round_seconds * 1000 };
+  const extra = { option: option.id, ...(notice ? { notice } : {}) };
+  const save = (result) => {
+    if (!key || !result.written || result.warnings?.length) return;
+    const put = cache.put(key, new Response(JSON.stringify({ ...result, cached: true }), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${INVESTIGATION_TTL}` } }));
+    exec?.waitUntil ? exec.waitUntil(put.catch(() => {})) : put.catch(() => {});
+  };
+  const { readable, writable } = new TransformStream();
+  const w = writable.getWriter(), enc = new TextEncoder();
+  const emit = (ev) => w.write(enc.encode(JSON.stringify(ev) + "\n")).catch(() => {});
+  const work = (async () => {
+    try {
+      if (hit) {
+        // Replay the plan and steps so the visitor still sees how the report was built.
+        await emit({ type: "target", kind: hit.kind, name: hit.target?.name, id: hit.target?.id });
+        await emit({ type: "plan", planned: hit.planned, steps: hit.steps });
+        for (const s of hit.steps || []) await emit({ type: "step", n: s.n, state: s.ok ? "done" : "failed", summary: s.summary });
+        await emit({ type: "done", ...hit, ...extra });
+        return;
+      }
+      const result = await runInvestigation(env, data, target, { ...run, emit });
+      save(result);
+      await emit({ type: "done", ...result, ...extra });
+    } catch (e) {
+      console.error("investigation failed", e?.message);
+      await emit({ type: "error", error: "The investigation could not finish. The map and tables still work.", detail: String(e?.message || e).slice(0, 400) });
+    } finally { await w.close().catch(() => {}); }
+  })();
+  exec?.waitUntil?.(work);
+  return new Response(readable, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
+}
+
 async function csv(req, env, url) {
   const data = await loadData(env, req.url);
   const args = Object.fromEntries(url.searchParams);
@@ -150,6 +217,7 @@ export default {
     const url = new URL(req.url);
     try {
       if (url.pathname === "/api/chat") return req.method === "POST" ? await chat(req, env, url, ctx) : json({ error: "Use POST." }, 405, { allow: "POST" });
+      if (url.pathname === "/api/investigate") return req.method === "POST" ? await investigate(req, env, url, ctx) : json({ error: "Use POST." }, 405, { allow: "POST" });
       if (url.pathname === "/api/models") {
         const ip = req.headers.get("cf-connecting-ip") || "anon";
         const options = await Promise.all(modelOptions(env).map(async (o) => ({ id: o.id, label: o.label, note: o.note, daily_limit: o.daily_limit || null,

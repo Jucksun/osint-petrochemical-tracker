@@ -24,6 +24,8 @@ test/              28 tests (npm test)
 1. Put this repo on GitHub (the `web/` folder must be in it) and push.
 2. Cloudflare dashboard > **Workers & Pages** > **Create** > **Import a repository** > pick the repo.
 3. Set **Root directory** to `web`. Leave Build command empty. Deploy command: `npx wrangler deploy`.
+   Non-production branch deploy command: `npx wrangler preview` (gives each PR its own preview link;
+   prefix both with `cd web && ` if the root directory is the repo root).
 4. Deploy. `wrangler.toml` already declares the Workers AI binding and the custom domain
    `petrochemicals.jacksonsobservatory.com`, so there is nothing else to configure.
 5. Open the site, then open `/api/health`. It should say `"ok":true` and `"facilities":292`.
@@ -51,6 +53,18 @@ git add web/public/data && git commit -m "Refresh data" && git push
 For the multi-company tracker, pass `--db notebooks/dow-edgar-echo-demo/out/tracker.duckdb` instead
 (see the demo README for `dow.multi`). The site then shows a company picker and the GHGRP tier; with
 the old Dow-only file it looks exactly as before.
+
+## Revenue vs fines
+
+`data/financials.json` holds each parent company's revenue from SEC EDGAR XBRL company facts (latest
+5 fiscal years, ultimate parent only), keyed by the facility `company` key (`dow`, `exxonmobil`, ...).
+The "Revenue vs fines" menu item and the analyst's `revenue_vs_fines` tool compare it with ECHO
+penalties (formal actions in the last 5 years), one row per link tier. To refresh it:
+
+- GitHub: Actions tab > **Refresh revenue** > Run workflow (also runs monthly), or
+- locally: `SEC_USER_AGENT="Project name contact@example.com" python -m ingestion.revenue`
+
+Add a parent's SEC CIK to `PARENTS` in `ingestion/revenue.py` when a new company is tracked.
 
 ## Representatives and Take action tabs
 

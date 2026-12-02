@@ -2,6 +2,7 @@
 // (ctx.actions) and citable sources (ctx.sources). All numbers come from the exported data, never
 // from the model's memory.
 import { search } from "./search.js";
+import { allRatios, ECHO_WINDOW_YEARS, fmtHours } from "../public/ratio.js";
 
 export const money = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("en-US");
 const lc = (s) => String(s ?? "").toLowerCase();
@@ -153,6 +154,19 @@ export const TOOLS = {
       ctx.actions.push({ type: "image", url: satelliteUrl(f, a.zoom), alt: `Aerial view near ${f.name}`,
         caption: zip ? `Aerial view around ZIP ${f.zip} centroid. Approximate; may not show the facility itself. Imagery: Esri, Maxar, Earthstar Geographics` : `Aerial view of ${f.name}. Imagery: Esri, Maxar, Earthstar Geographics` });
       return { text: `Aerial image shown for ${f.name}. ${zip ? "Position is the ZIP code centroid, so it is approximate." : ""}` };
+    },
+  },
+  revenue_vs_fines: {
+    doc: "revenue_vs_fines {company?} -> parent-company revenue (SEC XBRL, latest 5 fiscal years) compared with EPA ECHO penalties (last 5 years), one row per link tier",
+    run(a, data, ctx) {
+      const all = allRatios(data.financials, data.facilities);
+      const list = a.company ? all.filter((r) => lc(`${r.parent} ${r.name} ${r.sec_name}`).includes(lc(a.company))) : all;
+      if (!list.length) return { text: all.length ? `No revenue data for that company. Available: ${all.map((r) => r.name).join(", ")}.` : "Revenue data has not been collected yet." };
+      return { text: list.map((r) => {
+        const n = addSource(ctx, { title: `SEC XBRL revenue: ${r.sec_name || r.name}`, url: r.source_url, type: "10-K", chunk: `fin-${r.parent}` });
+        return `[${n}] ${r.name}: revenue FY${r.from_fy}-FY${r.to_fy} (${r.years} fiscal years) ${money(r.revenue)}. ECHO penalties cover formal actions in the last ${ECHO_WINDOW_YEARS} years, so the windows match to within about a year.\n` +
+          r.rows.map((x) => `${x.tier}: ${x.facilities} facilities, penalties ${money(x.penalties)}, ${x.penalties ? `$${x.per_million.toFixed(2)} of fines per $1M revenue, ${money(x.revenue_per_1)} of revenue per $1 of fines, about ${fmtHours(x.hours)} of revenue` : "no penalties recorded"}`).join("\n");
+      }).join("\n\n") + "\nTiers must not be added together. Penalties are agency-reported and only cover name-linked active facilities." };
     },
   },
   export_csv: {

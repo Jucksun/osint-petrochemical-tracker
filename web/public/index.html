@@ -15,6 +15,7 @@
   <a href="https://jacksonsobservatory.com/index.html">Home</a>
   <a href="https://jacksonsobservatory.com/terminal">AI Terminal</a>
   <button type="button" id="btn-method">Methodology</button>
+  <button type="button" id="btn-fin">Revenue vs fines</button>
   <span class="grow"></span>
   <span id="asof" class="dim"></span>
 </nav>
@@ -78,9 +79,17 @@
         <li><b class="r">token_only</b>: only a distinctive word such as "Dow" or "Chevron USA" matched. Weak; can be unrelated companies or oil wells.</li>
       </ul>
       <p><strong>Penalties</strong> are agency-reported and may be alleged, pending, appealed or settled. They are never summed across tiers.</p>
+      <p><strong>Revenue vs fines</strong> divides each link tier's ECHO penalties (last 5 years) by the parent company's revenue for its latest 5 fiscal years from SEC XBRL filings. The windows line up to within about a year.</p>
       <p><strong>Map positions</strong> are ZIP-code centroids, so they are approximate and not the facility footprint.</p>
       <p><strong>AI analyst.</strong> Runs on Cloudflare Workers AI. It can only state numbers returned by its tools, cites its sources, and its answers are automatically checked for unsupported dollar amounts and unknown IDs. A human should still verify anything important.</p>
     </div>
+  </div>
+</dialog>
+
+<dialog id="fin" class="wide">
+  <div class="win">
+    <div class="title"><span>REVENUE_VS_FINES.XLS</span><button type="button" class="mini" id="fin-close">Close</button></div>
+    <div class="body prose" id="fin-body"><p class="dim">Loading...</p></div>
   </div>
 </dialog>
 

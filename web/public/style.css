@@ -101,6 +101,12 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   .area-map{height:55vh}.area-term{height:75vh}.lower{grid-template-columns:1fr;max-height:none}
   .lower .win{max-height:60vh}
 }
+dialog.wide{max-width:min(860px,96vw)}
+.fin-table{border-collapse:collapse;width:100%;margin:.4em 0 .8em;font:12px var(--mono);background:#fff}
+.fin-table th,.fin-table td{border:1px solid var(--sh);padding:3px 6px;text-align:right;white-space:nowrap}
+.fin-table th:first-child,.fin-table td:first-child{text-align:left}
+.fin-table th{background:var(--face)}
+.fin-big{font-size:15px;margin:.2em 0}
 /* dossier tabs: Overview / Representatives / Take action */
 .tabs{display:flex;gap:2px;margin:8px 0 0;border-bottom:2px solid var(--hi)}
 .tab{font:inherit;font-size:12px;background:var(--face);color:var(--ink);border:2px solid;border-bottom:0;border-color:var(--hi) var(--dk) var(--dk) var(--hi);padding:2px 10px;cursor:pointer;position:relative;top:2px}

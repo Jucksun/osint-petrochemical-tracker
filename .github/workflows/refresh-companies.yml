@@ -5,8 +5,9 @@
 # How to run: GitHub > Actions tab > "Refresh companies" > Run workflow > pick a company (or "all").
 # Big companies (ExxonMobil, Chevron) can take 30+ minutes; run them one at a time the first time.
 #
-# Optional: add a repo secret SEC_USER_AGENT like "Your Project contact@example.com" (SEC asks for a
-# contact); without it a generic project User-Agent is used.
+# Needs one repo secret, SEC_USER_AGENT, like "Your Name you@example.com". SEC blocks requests
+# (HTTP 403) whose User-Agent has no contact email. Add it under Settings > Secrets and variables >
+# Actions > New repository secret.
 name: Refresh companies
 
 on:
@@ -55,6 +56,14 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - name: Check the SEC_USER_AGENT secret
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          if ! printf '%s' "$SEC_USER_AGENT" | grep -q '@'; then
+            echo "::error::Add a repository secret named SEC_USER_AGENT, like 'Your Name you@example.com' (Settings > Secrets and variables > Actions). SEC rejects requests without a contact email."
+            exit 1
+          fi
       - name: Install
         run: pip install -r requirements.txt zipcodes
 
@@ -75,7 +84,7 @@ jobs:
         id: collect
         continue-on-error: true
         env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || 'osint-petrochemical-tracker (github.com/Jucksun/osint-petrochemical-tracker)' }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         working-directory: ${{ env.DEMO }}
         run: |
           if [ "${{ inputs.company }}" = "all" ]; then

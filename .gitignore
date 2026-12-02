@@ -1,2 +1,8 @@
-.DS_Store, __pycache__/, *.pyc, node_modules/, .wrangler/, .env
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+.wrangler/
+.env
+.dev.vars
 notebooks/dow-edgar-echo-demo/out/cache/

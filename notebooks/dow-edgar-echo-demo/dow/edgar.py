@@ -1,4 +1,4 @@
-"""SEC EDGAR: filer identity, latest 10-K, and the Exhibit 21 subsidiary list."""
+"""SEC EDGAR: filer identity, latest annual report (10-K or 20-F), and its subsidiary exhibit."""
 import re
 import time
 from io import StringIO
@@ -22,24 +22,49 @@ def submissions(cik: int) -> dict:
     return _get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json").json()
 
 
-def latest_10k(sub: dict) -> dict | None:
+def latest_annual(sub: dict, form: str = "10-K") -> dict | None:
+    """Most recent annual report of the given form ("10-K", or "20-F" for foreign filers)."""
     rec = sub["filings"]["recent"]
-    for i, form in enumerate(rec["form"]):
-        if form == "10-K":
+    for i, f in enumerate(rec["form"]):
+        if f == form:
             return {"accession": rec["accessionNumber"][i], "filing_date": rec["filingDate"][i],
-                    "primary_doc": rec["primaryDocument"][i]}
+                    "primary_doc": rec["primaryDocument"][i], "form": f}
     return None
 
 
-def find_exhibit21_url(cik: int, accession: str) -> str:
+def latest_10k(sub: dict) -> dict | None:
+    k = latest_annual(sub, "10-K")
+    if k:
+        k.pop("form")
+    return k
+
+
+def exhibit_pattern(exhibit: str = "21") -> re.Pattern:
+    """File-name pattern for an exhibit number: ex21, ex-21, ex_21, exhibit21, ex21-1 (not ex211)."""
+    return re.compile(rf"ex(hibit)?[-_ ]?0?{re.escape(exhibit)}(?!\d)", re.I)
+
+
+def pick_exhibit(names: list[str], exhibit: str = "21") -> str | None:
+    pat = exhibit_pattern(exhibit)
+    for n in names:
+        if pat.search(n) and n.lower().endswith((".htm", ".html")):
+            return n
+    return None
+
+
+def find_exhibit_url(cik: int, accession: str, exhibit: str = "21") -> str:
     nodash = accession.replace("-", "")
     base = f"https://www.sec.gov/Archives/edgar/data/{cik}/{nodash}"
     items = _get(f"{base}/index.json").json()["directory"]["item"]
     names = [it["name"] for it in items]
-    for n in names:
-        if re.search(r"ex[-_]?21", n, re.I) and n.lower().endswith((".htm", ".html")):
-            return f"{base}/{n}"
-    raise RuntimeError(f"No Exhibit 21 file found in {base}. Files: {names}")
+    n = pick_exhibit(names, exhibit)
+    if n:
+        return f"{base}/{n}"
+    raise RuntimeError(f"No Exhibit {exhibit} file found in {base}. Files: {names}")
+
+
+def find_exhibit21_url(cik: int, accession: str) -> str:
+    return find_exhibit_url(cik, accession, "21")
 
 
 def parse_exhibit21(html: str) -> pd.DataFrame:
@@ -58,23 +83,36 @@ def parse_exhibit21(html: str) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["name", "jurisdiction"]).drop_duplicates()
 
 
-def collect(ciks: list[int]):
-    """Return (filers, filings, ex21) DataFrames for the given registrant CIKs."""
-    filers, filings, ex21 = [], [], pd.DataFrame()
+def filers_and_filings(ciks: list[int], form: str = "10-K"):
+    """(filers, filings) DataFrames: EDGAR identity and latest annual report for each CIK."""
+    filers, filings = [], []
     for cik in ciks:
         sub = submissions(cik)
         filers.append({"cik": cik, "edgar_name": sub["name"], "sic": sub.get("sic"),
                        "sic_description": sub.get("sicDescription"),
                        "former_names": "; ".join(f["name"] for f in sub.get("formerNames", []))})
-        k = latest_10k(sub)
+        k = latest_annual(sub, form)
         if k:
+            k.pop("form")
             filings.append({"cik": cik, **k})
-    filings = pd.DataFrame(filings)
-    if not filings.empty:
-        # Combined filings appear under several CIKs with the SAME accession number.
-        first = filings.sort_values("filing_date").iloc[-1]
-        url = find_exhibit21_url(int(first["cik"]), first["accession"])
-        ex21 = parse_exhibit21(_get(url).text)
-        ex21["source_url"], ex21["accession"] = url, first["accession"]
-        ex21["as_of"] = first["filing_date"]
-    return pd.DataFrame(filers), filings, ex21
+    return pd.DataFrame(filers), pd.DataFrame(filings, columns=["cik", "accession", "filing_date",
+                                                                "primary_doc"])
+
+
+def exhibit_entities(filings: pd.DataFrame, exhibit: str = "21") -> pd.DataFrame:
+    """Subsidiary list from the newest filing's exhibit, with provenance columns."""
+    if filings.empty:
+        return pd.DataFrame()
+    # Combined filings appear under several CIKs with the SAME accession number.
+    first = filings.sort_values("filing_date").iloc[-1]
+    url = find_exhibit_url(int(first["cik"]), first["accession"], exhibit)
+    ex = parse_exhibit21(_get(url).text)
+    ex["source_url"], ex["accession"] = url, first["accession"]
+    ex["as_of"] = first["filing_date"]
+    return ex
+
+
+def collect(ciks: list[int], form: str = "10-K", exhibit: str = "21"):
+    """Return (filers, filings, ex21) DataFrames for the given registrant CIKs."""
+    filers, filings = filers_and_filings(ciks, form)
+    return filers, filings, exhibit_entities(filings, exhibit)

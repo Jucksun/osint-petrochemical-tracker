@@ -50,6 +50,10 @@ python web/scripts/export_data.py --db notebooks/dow-edgar-echo-demo/out/dow.duc
 git add web/public/data && git commit -m "Refresh data" && git push
 ```
 
+For the multi-company tracker, pass `--db notebooks/dow-edgar-echo-demo/out/tracker.duckdb` instead
+(see the demo README for `dow.multi`). The site then shows a company picker and the GHGRP tier; with
+the old Dow-only file it looks exactly as before.
+
 ## Revenue vs fines
 
 `data/financials.json` holds each parent company's revenue from SEC EDGAR XBRL company facts (latest

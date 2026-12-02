@@ -87,7 +87,7 @@ figure.shot figcaption{font-size:11px;padding:4px 6px;color:#9fe}
 #dossier td{padding:1px 4px;vertical-align:top}
 #dossier td:first-child{opacity:.7;white-space:nowrap}
 .badge{display:inline-block;padding:0 6px;color:#000;font-weight:bold;font-size:11px}
-.b-ex21_exact,.g{background:var(--g)}.b-ex21_prefix,.a{background:var(--a)}.b-token_only,.r{background:var(--r)}
+.b-ex21_exact,.g{background:var(--g)}.b-ghgrp_parent{background:#33ccff}.b-ex21_prefix,.a{background:var(--a)}.b-token_only,.r{background:var(--r)}
 b.g,b.a,b.r{padding:0 4px}
 .alert{background:#ffffe1;border:1px solid #000;padding:3px 6px;margin:6px 0;font-size:12px}
 .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}

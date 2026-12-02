@@ -32,8 +32,16 @@ def facility_fact_text(row: dict) -> str:
                      "be alleged, pending, appealed or settled without admission.")
     ent, tier = _val(row, "matched_entity"), _val(row, "tier")
     if tier:
-        link = f"Linked to the company family by a name match ({tier})"
-        link += f" against Exhibit 21 entity '{ent}'" if ent else " on a name token only"
+        fam = _val(row, "company_name") or _val(row, "company")
+        family = f"the {fam} family" if fam else "the company family"
+        if tier == "ghgrp_parent":
+            link = (f"Linked to {family} because the facility reports '{_val(row, 'ghgrp_parent') or ent}'"
+                    " as its parent company to the EPA Greenhouse Gas Reporting Program")
+            if _val(row, "ownership_pct") is not None:
+                link += f" ({row['ownership_pct']:g}% share)"
+        else:
+            link = f"Linked to {family} by a name match ({tier})"
+            link += f" against Exhibit 21 entity '{ent}'" if ent else " on a name token only"
         if _val(row, "as_of"):
             link += f", Exhibit 21 as of {row['as_of']}"
         link += ". Needs human review." if row.get("needs_review") else "."
@@ -44,6 +52,10 @@ def facility_fact_text(row: dict) -> str:
 def load_facility_facts(con, view: str = "family_facilities") -> int:
     """Add one document per linked facility. Returns how many were new."""
     df = con.execute(f"SELECT * FROM {view}").df()
+    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "company" in df.columns and "company" in tables:  # multi-company tracker database
+        names = dict(con.execute("SELECT company, name FROM company").fetchall())
+        df["company_name"] = df["company"].map(names)
     new = 0
     for row in df.to_dict("records"):
         _, was_new = add_document(

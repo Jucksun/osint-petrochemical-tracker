@@ -10,8 +10,10 @@ export async function loadData(env, baseUrl) {
     if (!res.ok) throw new Error(`Could not load data/${name}.json (${res.status}). Run scripts/export_data.py.`);
     return res.json();
   };
-  const [facilities, chunks, meta] = await Promise.all([get("facilities"), get("chunks"), get("meta")]);
-  cache = { facilities, chunks, meta, index: buildIndex(chunks), byId: new Map(facilities.map((f) => [f.id, f])) };
+  // financials.json is optional: it only exists after the revenue collector has run.
+  const optional = (name) => get(name).catch(() => ({}));
+  const [facilities, chunks, meta, financials] = await Promise.all([get("facilities"), get("chunks"), get("meta"), optional("financials")]);
+  cache = { facilities, chunks, meta, financials, index: buildIndex(chunks), byId: new Map(facilities.map((f) => [f.id, f])) };
   return cache;
 }
 

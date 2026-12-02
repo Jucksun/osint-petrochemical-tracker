@@ -1,20 +1,23 @@
 import { esc, renderMarkdown, safeImage, safeUrl } from "./render.js";
+import { finHtml } from "./ratio.js";
 import { actionHtml, extLink, repsHtml } from "./civic-view.js";
 
 const $ = (s) => document.querySelector(s);
-const TIER_COLOR = { ex21_exact: "#33ff66", ex21_prefix: "#ffb000", token_only: "#ff5555" };
-const TIER_LABEL = { ex21_exact: "exact", ex21_prefix: "prefix", token_only: "token only" };
+const TIER_COLOR = { ex21_exact: "#33ff66", ghgrp_parent: "#33ccff", ex21_prefix: "#ffb000", token_only: "#ff5555" };
+const TIER_LABEL = { ex21_exact: "exact", ghgrp_parent: "GHGRP parent", ex21_prefix: "prefix", token_only: "token only" };
 const money = (n) => "$" + Math.round(n || 0).toLocaleString("en-US");
-const S = { facs: [], byId: new Map(), meta: null, map: null, ready: false, tiers: new Set(["ex21_exact", "ex21_prefix"]),
-  state: "", q: "", sel: null, tab: "overview", civic: new Map(), hi: [], history: [], busy: false, cmds: [], ci: -1 };
+const S = { facs: [], byId: new Map(), meta: null, fin: null, map: null, ready: false, tiers: new Set(["ex21_exact", "ghgrp_parent", "ex21_prefix"]),
+  company: "", state: "", q: "", sel: null, tab: "overview", civic: new Map(), hi: [], history: [], busy: false, cmds: [], ci: -1 };
 
 /* ---------- data + filters ---------- (test deploy : 1) */
 const visible = () => {
   const q = S.q.trim().toLowerCase(), hi = new Set(S.hi);
-  return S.facs.filter((f) => hi.has(f.id) || (S.tiers.has(f.tier) && (!S.state || f.state === S.state) &&
+  return S.facs.filter((f) => hi.has(f.id) || (S.tiers.has(f.tier) && (!S.state || f.state === S.state) && (!S.company || coKeys(f).includes(S.company)) &&
     (!q || `${f.name} ${f.city} ${f.entity || ""} ${f.id}`.toLowerCase().includes(q))))
     .sort((a, b) => b.pen - a.pen);
 };
+const coKeys = (f) => f.companies || [f.company || "dow"];
+const coName = (k) => ((S.meta && S.meta.companies) || []).find((c) => c.key === k)?.name || k;
 const geo = (list) => ({ type: "FeatureCollection", features: list.filter((f) => f.lat != null).map((f) => ({
   type: "Feature", properties: { id: f.id, pen: f.pen, tier: f.tier, name: f.name }, geometry: { type: "Point", coordinates: [f.lon, f.lat] } })) });
 
@@ -28,7 +31,8 @@ function refresh() {
 }
 
 function drawTiers() {
-  $("#tiers").innerHTML = Object.keys(TIER_COLOR).map((t) => {
+  // GHGRP links only exist in the multi-company data; hide the box when there are none.
+  $("#tiers").innerHTML = Object.keys(TIER_COLOR).filter((t) => t !== "ghgrp_parent" || S.meta.tiers[t]).map((t) => {
     const m = S.meta.tiers[t] || { facilities: 0, penalties: 0 };
     return `<label class="tier"><input type="checkbox" data-tier="${t}" ${S.tiers.has(t) ? "checked" : ""}><i style="background:${TIER_COLOR[t]}"></i><span>${TIER_LABEL[t]} (${m.facilities})</span><span>${money(m.penalties)}</span></label>`;
   }).join("");
@@ -42,7 +46,7 @@ function initMap() {
             tiles: ["https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=cb1_5ets_1_2da3e94b458f78a14e709fcb"] } },
       layers: [{ id: "base", type: "raster", source: "base" }] } });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-  const color = ["match", ["get", "tier"], "ex21_exact", TIER_COLOR.ex21_exact, "ex21_prefix", TIER_COLOR.ex21_prefix, TIER_COLOR.token_only];
+  const color = ["match", ["get", "tier"], "ex21_exact", TIER_COLOR.ex21_exact, "ghgrp_parent", TIER_COLOR.ghgrp_parent, "ex21_prefix", TIER_COLOR.ex21_prefix, TIER_COLOR.token_only];
   const r = (a, b, c) => ["interpolate", ["linear"], ["sqrt", ["get", "pen"]], 0, a, 300, b, 1300, c];
   map.on("load", () => {
     map.addSource("fac", { type: "geojson", data: geo(visible()) });
@@ -91,7 +95,7 @@ function select(id, { fly = true } = {}) {
     <div class="tabs" role="tablist">${tab("overview", "Overview")}${tab("reps", "Representatives")}${tab("action", "Take action")}</div>
     <div class="pane" data-pane="overview" ${S.tab === "overview" ? "" : "hidden"}>
     ${f.review ? '<div class="alert"><b>Needs review.</b> This link is a name match, not a confirmed ownership record.</div>' : ""}
-    <table>${row("Registry ID", esc(f.id))}${row("Matched entity", esc(f.entity))}${row("Address", esc([f.street, f.city, f.state, f.zip].filter(Boolean).join(", ")))}
+    <table>${row("Registry ID", esc(f.id))}${row("Company", esc(coKeys(f).map(coName).join(", ")))}${row("Matched entity", esc(f.entity))}${row("Ownership", (f.links || []).filter((l) => l.ownership_pct != null).map((l) => `${esc(coName(l.company))} ${esc(l.ownership_pct)}%`).join(", "))}${row("Address", esc([f.street, f.city, f.state, f.zip].filter(Boolean).join(", ")))}
     ${row("Compliance", esc(f.status))}${row("Penalties", `${money(f.pen)} <span class="dim">(agency-reported)</span>`)}${row("Formal actions", f.actions)}
     ${row("Inspections", f.insp)}${row("Last inspection", esc(f.last_insp))}${row("Last penalty", esc(f.last_pen))}${row("Industry", esc(f.sic))}
     ${row("Position", f.lat == null ? "unmapped (no valid ZIP)" : f.geo === "zip" ? "approximate (ZIP centroid)" : "ECHO coordinates")}</table>
@@ -226,12 +230,19 @@ async function send(text) {
 
 /* ---------- csv ---------- */
 function csvOfVisible() {
-  const cols = [["RegistryID", "id"], ["Name", "name"], ["City", "city"], ["State", "state"], ["LinkTier", "tier"], ["MatchedEntity", "entity"], ["NeedsReview", "review"], ["Status", "status"], ["PenaltiesUSD", "pen"], ["FormalActions", "actions"], ["Inspections", "insp"], ["EchoUrl", "echo_url"]];
+  const cols = [["RegistryID", "id"], ["Name", "name"], ["Company", "company"], ["City", "city"], ["State", "state"], ["LinkTier", "tier"], ["MatchedEntity", "entity"], ["NeedsReview", "review"], ["Status", "status"], ["PenaltiesUSD", "pen"], ["FormalActions", "actions"], ["Inspections", "insp"], ["EchoUrl", "echo_url"]];
   const cell = (v) => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const text = [cols.map((c) => c[0]).join(","), ...visible().map((f) => cols.map(([, k]) => cell(f[k])).join(","))].join("\r\n");
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = "dow-facilities-filtered.csv"; a.click();
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = "facilities-filtered.csv"; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ---------- revenue vs fines ---------- */
+async function openFin() {
+  $("#fin").showModal();
+  if (S.fin === null) S.fin = await fetch("/data/financials.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  $("#fin-body").innerHTML = finHtml(S.fin, S.facs, S.meta);
 }
 
 /* ---------- wiring ---------- */
@@ -243,6 +254,11 @@ async function boot() {
     addMsg("bot", "SYSTEM", '<span class="err">ERR: could not load the data files.</span>'); return;
   }
   $("#asof").textContent = `Exhibit 21 as of ${S.meta.ex21_as_of || "n/a"} · data built ${S.meta.generated_at.slice(0, 10)}`;
+  const cos = S.meta.companies || [];
+  if (cos.length > 1) {
+    $("#company").innerHTML += cos.map((c) => `<option value="${esc(c.key)}">${esc(c.name)} (${c.facilities})</option>`).join("");
+    $("#company").classList.remove("hidden");
+  }
   $("#state").innerHTML += [...new Set(S.facs.map((f) => f.state).filter(Boolean))].sort().map((s) => `<option>${esc(s)}</option>`).join("");
   drawTiers(); refresh(); initMap();
   // Show the primary model right away instead of "--" until the first answer.
@@ -253,12 +269,15 @@ async function boot() {
 
   $("#tiers").addEventListener("change", (e) => { const t = e.target.dataset.tier; if (!t) return; e.target.checked ? S.tiers.add(t) : S.tiers.delete(t); refresh(); });
   $("#state").addEventListener("change", (e) => { S.state = e.target.value; refresh(); });
+  $("#company").addEventListener("change", (e) => { S.company = e.target.value; refresh(); });
   $("#q").addEventListener("input", (e) => { S.q = e.target.value; refresh(); });
   $("#list").addEventListener("click", (e) => { const li = e.target.closest("li[data-id]"); if (li) select(li.dataset.id); });
   $("#btn-csv").addEventListener("click", csvOfVisible);
   $("#btn-clear-hi").addEventListener("click", () => { S.hi = []; $("#btn-clear-hi").classList.add("hidden"); setHiFilter([]); refresh(); });
   $("#btn-method").addEventListener("click", () => $("#method").showModal());
   $("#method-close").addEventListener("click", () => $("#method").close());
+  $("#btn-fin").addEventListener("click", openFin);
+  $("#fin-close").addEventListener("click", () => $("#fin").close());
   $("#dossier").addEventListener("click", (e) => {
     const ask = e.target.closest("[data-ask]"), ae = e.target.closest("[data-aerial]"), tb = e.target.closest("[data-tab]");
     if (tb) {
@@ -284,12 +303,13 @@ async function boot() {
   });
 
   const c = S.meta.counts;
-  const m = addMsg("bot", "SYSTEM", renderMarkdown(`**JACKSONOS V2.1 - PETROCHEM ANALYST**\nTracking ${c.facilities} EPA facilities linked to the ${S.meta.company} family through SEC filings (${c.mapped} on the map). Penalties are agency-reported and links are name matches, so confidence is shown everywhere. Type a question or pick one:`));
+  const m = addMsg("bot", "SYSTEM", renderMarkdown(`**JACKSONOS V2.1 - PETROCHEM ANALYST**\nTracking ${c.facilities} EPA facilities linked to ${(S.meta.companies || []).length > 1 ? `${S.meta.companies.length} corporate families (${S.meta.companies.map((x) => x.name).join(", ")})` : `the ${S.meta.company} family`} through SEC filings and EPA parent-company reports (${c.mapped} on the map). Penalties are agency-reported and links are name matches, so confidence is shown everywhere. Type a question or pick one:`));
   m.querySelector(".t").insertAdjacentHTML("beforeend", '<div class="suggest">' + [
     "Which facilities have the highest penalties, broken down by link tier?",
     "Show Michigan facilities on the map",
     "What does the 10-K say about environmental proceedings?",
-    "Which token_only matches look unrelated to Dow?",
+    `Which token_only matches look unrelated to ${(S.meta.companies || [])[0]?.name || S.meta.company}?`,
+    `How do ${(S.meta.companies || [])[0]?.name || S.meta.company}'s fines compare to its revenue?`,
     "Export the exact-match facilities as CSV"].map((q) => `<button type="button">${esc(q)}</button>`).join("") + "</div>");
 }
 boot();

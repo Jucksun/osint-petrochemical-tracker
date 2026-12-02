@@ -5,3 +5,4 @@ node_modules/
 .wrangler/
 .env
 .dev.vars
+notebooks/dow-edgar-echo-demo/out/cache/

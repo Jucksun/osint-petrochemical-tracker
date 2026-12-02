@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PETROCHEM.EXE | JacksonOS</title>
-<meta name="description" content="Open-source intelligence tracker linking SEC filings to EPA enforcement records for the Dow corporate family.">
+<meta name="description" content="Open-source intelligence tracker linking SEC filings to EPA enforcement records for Dow, ExxonMobil, Chevron, Shell and other major oil and chemical companies.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23008080'/%3E%3Ccircle cx='8' cy='8' r='4' fill='%2333ff66'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="/style.css">
@@ -15,6 +15,7 @@
   <a href="https://jacksonsobservatory.com/index.html">Home</a>
   <a href="https://jacksonsobservatory.com/terminal">AI Terminal</a>
   <button type="button" id="btn-method">Methodology</button>
+  <button type="button" id="btn-fin">Revenue vs fines</button>
   <span class="grow"></span>
   <span id="asof" class="dim"></span>
 </nav>
@@ -25,7 +26,7 @@
     <div class="body nopad map-wrap">
       <div id="map" role="application" aria-label="Map of facilities"></div>
       <div class="legend" aria-hidden="true">
-        <i style="background:#33ff66"></i>exact <i style="background:#ffb000"></i>prefix <i style="background:#ff5555"></i>token only
+        <i style="background:#33ff66"></i>exact <i style="background:#33ccff"></i>GHGRP <i style="background:#ffb000"></i>prefix <i style="background:#ff5555"></i>token only
         <span class="dim">&nbsp;size = penalties</span>
       </div>
       <button type="button" id="btn-clear-hi" class="hidden map-clear">Clear highlight</button>
@@ -50,6 +51,7 @@
       <div class="body filters">
         <div id="tiers"></div>
         <div class="row">
+          <select id="company" class="hidden" aria-label="Company"><option value="">All companies</option></select>
           <select id="state" aria-label="State"><option value="">All states</option></select>
           <input id="q" type="search" placeholder="name, city, entity, ID" aria-label="Search facilities">
         </div>
@@ -68,17 +70,26 @@
   <div class="win">
     <div class="title"><span>METHODOLOGY.TXT</span><button type="button" class="mini" id="method-close">Close</button></div>
     <div class="body prose">
-      <p><strong>Sources.</strong> SEC EDGAR (registrants, latest 10-K, Exhibit 21 subsidiary list) and EPA ECHO (facility compliance and penalty records).</p>
+      <p><strong>Sources.</strong> SEC EDGAR (registrants, latest 10-K or 20-F, subsidiary list), EPA GHGRP (self-reported parent companies) and EPA ECHO (facility compliance and penalty records).</p>
       <p><strong>Linking.</strong> A CIK identifies an SEC registrant, not a corporate family, and most subsidiaries have no CIK. Facilities are tied to the family by <em>name</em> matching against Exhibit 21:</p>
       <ul>
         <li><b class="g">ex21_exact</b>: facility name equals a subsidiary name (strongest).</li>
+        <li><b>ghgrp_parent</b>: the facility itself reports the parent company to EPA's Greenhouse Gas Reporting Program, matched by Registry ID rather than name. Strong; also the only link for private or foreign-owned families such as Formosa and Shell. Joint-venture plants link to each owner, with the ownership share.</li>
         <li><b class="a">ex21_prefix</b>: facility name starts with a subsidiary name (needs review).</li>
-        <li><b class="r">token_only</b>: only a distinctive word such as "Dow" matched. Weak; can be unrelated companies or oil wells.</li>
+        <li><b class="r">token_only</b>: only a distinctive word such as "Dow" or "Chevron USA" matched. Weak; can be unrelated companies or oil wells.</li>
       </ul>
       <p><strong>Penalties</strong> are agency-reported and may be alleged, pending, appealed or settled. They are never summed across tiers.</p>
+      <p><strong>Revenue vs fines</strong> divides each link tier's ECHO penalties (last 5 years) by the parent company's revenue for its latest 5 fiscal years from SEC XBRL filings. The windows line up to within about a year.</p>
       <p><strong>Map positions</strong> are ZIP-code centroids, so they are approximate and not the facility footprint.</p>
       <p><strong>AI analyst.</strong> Runs on Cloudflare Workers AI. It can only state numbers returned by its tools, cites its sources, and its answers are automatically checked for unsupported dollar amounts and unknown IDs. A human should still verify anything important.</p>
     </div>
+  </div>
+</dialog>
+
+<dialog id="fin" class="wide">
+  <div class="win">
+    <div class="title"><span>REVENUE_VS_FINES.XLS</span><button type="button" class="mini" id="fin-close">Close</button></div>
+    <div class="body prose" id="fin-body"><p class="dim">Loading...</p></div>
   </div>
 </dialog>
 

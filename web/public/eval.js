@@ -112,17 +112,23 @@ export function entity(e) {
     return [h("p", { class: "empty" }, "Not measured yet. This section will compare how well the name-matching rules and the AI matcher decide whether a facility really belongs to a company, scored against hand-checked examples.")];
   }
   const f = (v) => (v == null ? "n/a" : `${Math.round(v * 100)}%`);
-  const out = [h("p", {}, e.description || "", e.labeled_pairs ? ` Scored on ${e.labeled_pairs} hand-checked facility and company pairs.` : "", e.generated_at ? h("span", { class: "dim" }, ` Updated ${when(e.generated_at)}.`) : "")];
+  const out = [h("p", {}, e.description || "", e.labeled_pairs ? ` Scored on ${e.labeled_pairs} hand-checked facility and company pairs` : "",
+    e.labeled_pairs && e.unsure_excluded ? ` (${e.unsure_excluded} too unclear to label were left out).` : e.labeled_pairs ? "." : "",
+    e.generated_at ? h("span", { class: "dim" }, ` Updated ${when(e.generated_at)}.`) : "")];
   out.push(h("div", { class: "wrap" }, h("table", { class: "tbl" },
-    h("thead", {}, h("tr", {}, ["Method", "Accuracy", "Precision", "Recall", "F1"].map((t, i) => h("th", { class: i ? null : "l", scope: "col" }, t)))),
-    h("tbody", {}, e.methods.map((m) => h("tr", {}, h("td", { class: "l" }, m.name, m.model ? h("div", { class: "dim" }, m.model) : null),
-      h("td", {}, f(m.accuracy)), h("td", {}, f(m.precision)), h("td", {}, f(m.recall)), h("td", {}, h("b", {}, f(m.f1)))))))),
-  h("p", { class: "dim" }, "Precision: of the facilities a method linked, how many really belong to the company. Recall: of the facilities that really belong, how many it found. F1 balances the two."));
+    h("thead", {}, h("tr", {}, ["Method", "Accuracy", "Precision", "Recall", "F1", "Right links kept", "Wrong links kept", "Right links dropped", "Wrong links dropped"]
+      .map((t, i) => h("th", { class: i ? null : "l", scope: "col" }, t)))),
+    h("tbody", {}, e.methods.map((m) => h("tr", {}, h("td", { class: "l" }, m.name, m.model ? h("div", { class: "dim" }, m.model) : null,
+      m.note ? h("div", { class: "dim" }, m.note) : null, m.baseline_on_same_links ? h("div", { class: "dim" }, `Name rules on the same links: precision ${f(m.baseline_on_same_links.precision)}, recall ${f(m.baseline_on_same_links.recall)}`) : null),
+      h("td", {}, f(m.accuracy)), h("td", {}, f(m.precision)), h("td", {}, f(m.recall)), h("td", {}, h("b", {}, f(m.f1))),
+      ...["tp", "fp", "fn", "tn"].map((k) => h("td", {}, m[k] == null ? "" : String(m[k])))))))),
+  h("p", { class: "dim" }, "Precision: of the facilities a method linked, how many really belong to the company. Recall: of the facilities that really belong, how many it kept. F1 balances the two."));
   if (Array.isArray(e.examples) && e.examples.length) {
     out.push(h("details", {}, h("summary", {}, `Examples (${e.examples.length})`), h("div", { class: "wrap" }, h("table", { class: "tbl" },
       h("thead", {}, h("tr", {}, ["Facility", "Company entity", "Truth", "AI said", "Score", "Why"].map((t) => h("th", { class: "l", scope: "col" }, t)))),
       h("tbody", {}, e.examples.slice(0, 20).map((x) => h("tr", {},
-        h("td", { class: "l" }, x.facility || ""), h("td", { class: "l" }, x.entity || ""), h("td", { class: "l" }, x.label ? "same company" : "different"),
+        h("td", { class: "l" }, x.facility || ""), h("td", { class: "l" }, x.entity || "", x.company ? h("div", { class: "dim" }, x.company) : null),
+        h("td", { class: "l" }, x.label ? "same company" : "different", x.label_note ? h("div", { class: "dim" }, x.label_note) : null),
         h("td", { class: "l" }, x.predicted === x.label ? h("span", { class: "ok" }, `✓ ${x.predicted ? "same" : "different"}`) : h("span", { class: "bad" }, `✗ ${x.predicted ? "same" : "different"}`)),
         h("td", {}, x.score == null ? "" : Number(x.score).toFixed(2)), h("td", { class: "l" }, x.reason || ""))))))));
   }

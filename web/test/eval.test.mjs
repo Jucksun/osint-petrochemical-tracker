@@ -124,5 +124,10 @@ test("report card page renders results, matching section and the empty state", {
     assert.equal(d.querySelectorAll("#questions img").length, 0, "AI text must not become HTML");
     assert.ok(d.querySelector("#history svg"));
     assert.match(d.getElementById("entity").textContent, /85%/);
+    render(d, rep, { labeled_pairs: 195, unsure_excluded: 15, methods: [{ name: "Name rules", precision: 0.83, recall: 1, f1: 0.908, accuracy: 0.83, n: 195, tp: 162, fp: 33, fn: 0, tn: 0 },
+      { name: "LLM judge", precision: 0.9, recall: 0.9, f1: 0.9, note: "judged 60 of 195", baseline_on_same_links: { precision: 0.8, recall: 1 } }],
+      examples: [{ facility: "A", entity: "B", company: "exxonmobil", label: false, label_note: "unrelated oil well", predicted: true }] });
+    const ent = d.getElementById("entity").textContent;
+    assert.match(ent, /15 too unclear/); assert.match(ent, /162/); assert.match(ent, /judged 60 of 195/); assert.match(ent, /unrelated oil well/);
   } finally { delete globalThis.document; delete globalThis.Node; }
 });

@@ -2,13 +2,13 @@
 
 ```
 SEC EDGAR ─┐                                   ┌─> Streamlit dashboard
-           ├─> collectors ─> DuckDB (tables) ──┤
-EPA ECHO ──┘   (dow/*.py)         │            └─> RAG tool (later)
+EPA ECHO ──┼─> collectors ─> DuckDB (tables) ──┤
+EPA GHGRP ─┘   (dow/*.py;         │            └─> website + AI analyst
+               dow.multi for      v
+               many companies)  ingestion/ turns rows + filing text
+                                  into document + chunk tables
                                   v
-                       ingestion/ turns rows + filing text
-                       into document + chunk tables
-                                  v
-                       embeddings (later) -> retrieval -> local LLM answer with citations
+                       embeddings -> retrieval -> LLM answer with citations
 ```
 
 ## Build order

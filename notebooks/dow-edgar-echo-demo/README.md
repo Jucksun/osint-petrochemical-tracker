@@ -33,6 +33,42 @@ streamlit run app.py       # explore
 pytest                     # logic tests (synthetic fixtures, no network)
 ```
 
+## More companies: `dow.multi`
+
+`dow/companies.py` lists the families the tracker follows: Dow, ExxonMobil, ConocoPhillips,
+Chevron, Shell (US), Marathon Petroleum, Phillips 66, Valero, LyondellBasell, Formosa Plastics (US)
+and Occidental/OxyChem. Add one by appending a `Company(...)` entry; look its CIK up on EDGAR.
+
+```bash
+export SEC_USER_AGENT="Your Name you@example.com"
+python -m dow.multi --list
+python -m dow.multi --import-legacy out/dow.duckdb   # reuse the Dow run you already have
+python -m dow.multi --company exxonmobil             # start big families one at a time
+python -m dow.multi --all                            # the rest; skips anything refreshed < 7 days ago
+cd ../.. && python -m ingestion.build_db --db notebooks/dow-edgar-echo-demo/out/tracker.duckdb
+python web/scripts/export_data.py --db notebooks/dow-edgar-echo-demo/out/tracker.duckdb
+```
+
+Everything lands in `out/tracker.duckdb` with a `company` column (the old `dow.duckdb` is untouched).
+
+**A fourth, independent link: EPA GHGRP.** Large emitters report their own parent company (with an
+ownership share) to the Greenhouse Gas Reporting Program, keyed by the same FRS Registry ID that ECHO
+uses. That becomes tier `ghgrp_parent` (strong, no review needed). It is the only link for private
+or foreign-owned families (Formosa, Shell's US arm), and it lets joint ventures such as Chevron
+Phillips Chemical link to both owners. When several sources agree, `evidence` lists all of them.
+
+**Keeping ExxonMobil-sized data manageable**
+
+- Each company is replaced on its own, so a failed or repeated run never touches the others.
+- ECHO answers are cached in `out/cache/echo/` for 30 days (`--cache-days`), so a crashed run
+  resumes from where it stopped.
+- The subsidiary exhibit is downloaded again only when EDGAR shows a newer annual report.
+- Brand names that are also on gas stations (Exxon, Shell, Valero, ...) are searched only within
+  industrial NAICS codes, and retail-only facilities (NAICS 447/457, SIC 5541) are dropped:
+  a branded station is almost never owned by the oil major.
+- Only linked facilities are stored, and `company_summary` keeps facilities, penalties, formal
+  actions and inspections per company and tier, so dashboards never scan raw search results.
+
 ## Status
 
 - Merge and parsing logic is unit-tested with a fictional parent. **The live EDGAR and ECHO calls

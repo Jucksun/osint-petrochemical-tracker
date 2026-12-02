@@ -5,16 +5,30 @@ import { search } from "./search.js";
 
 export const money = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("en-US");
 const lc = (s) => String(s ?? "").toLowerCase();
-const TIERS = { exact: "ex21_exact", ex21_exact: "ex21_exact", strong: "ex21_exact", prefix: "ex21_prefix",
+const TIERS = { exact: "ex21_exact", ex21_exact: "ex21_exact", strong: "ex21_exact", ghgrp: "ghgrp_parent",
+  ghgrp_parent: "ghgrp_parent", parent: "ghgrp_parent", prefix: "ex21_prefix",
   ex21_prefix: "ex21_prefix", token: "token_only", token_only: "token_only", weak: "token_only" };
-const FILTER_KEYS = ["state", "city", "name", "tier", "status", "min_penalties", "needs_review", "sort_by"];
+const FILTER_KEYS = ["company", "state", "city", "name", "tier", "status", "min_penalties", "needs_review", "sort_by"];
+
+// Facilities from the single-company Dow export carry no company field.
+export const companiesOf = (f) => f.companies || [f.company || "dow"];
+
+// Accept a company key ("exxonmobil") or any part of its display name ("Exxon").
+function companyKey(data, q) {
+  if (!q) return null;
+  const list = (data.meta && data.meta.companies) || [];
+  const hit = list.find((c) => lc(c.key) === lc(q)) || list.find((c) => lc(c.name).includes(lc(q)) || lc(q).includes(lc(c.key)));
+  return hit ? hit.key : lc(q).replace(/[^a-z0-9]/g, "");
+}
 
 export function filterFacilities(data, a = {}) {
+  const co = companyKey(data, a.company);
   const tier = a.tier ? TIERS[lc(a.tier)] : null;
   const review = a.needs_review == null || a.needs_review === "" ? null : a.needs_review === true || lc(a.needs_review) === "true";
   const sorters = { penalties: (x, y) => y.pen - x.pen, actions: (x, y) => y.actions - x.actions,
     inspections: (x, y) => y.insp - x.insp, name: (x, y) => lc(x.name).localeCompare(lc(y.name)) };
   const out = data.facilities.filter((f) =>
+    (!co || companiesOf(f).includes(co)) &&
     (!a.state || lc(f.state) === lc(a.state)) &&
     (!a.city || lc(f.city).includes(lc(a.city))) &&
     (!a.name || lc(`${f.name} ${f.entity || ""}`).includes(lc(a.name))) &&
@@ -35,7 +49,7 @@ function tierLine(list) {
   return Object.entries(t).map(([k, v]) => `${k}: ${v.n} facilities, ${money(v.pen)}`).join("; ") || "none";
 }
 
-const line = (f) => `${f.id} | ${f.name} | ${[f.city, f.state].filter(Boolean).join(", ") || "n/a"} | ${f.tier}` +
+const line = (f) => `${f.id} | ${companiesOf(f).join("+")} | ${f.name} | ${[f.city, f.state].filter(Boolean).join(", ") || "n/a"} | ${f.tier}` +
   ` | penalties ${money(f.pen)} | formal actions ${f.actions} | ${f.status || "status n/a"}`;
 
 export function addSource(ctx, s) {
@@ -64,7 +78,7 @@ function resolveFacility(data, ref) {
 
 export const TOOLS = {
   find_facilities: {
-    doc: 'find_facilities {state?:"TX", city?, name?, tier?:ex21_exact|ex21_prefix|token_only, status?:"violation", min_penalties?:number, needs_review?:bool, sort_by?:penalties|actions|inspections|name, limit?:<=15} -> matching facilities, with totals per tier',
+    doc: 'find_facilities {company?:"exxonmobil", state?:"TX", city?, name?, tier?:ex21_exact|ghgrp_parent|ex21_prefix|token_only, status?:"violation", min_penalties?:number, needs_review?:bool, sort_by?:penalties|actions|inspections|name, limit?:<=15} -> matching facilities, with totals per tier',
     run(a, data) {
       const list = filterFacilities(data, a), lim = Math.min(Math.max(Number(a.limit) || 8, 1), 15);
       if (!list.length) return { text: "No facilities matched." };
@@ -73,12 +87,12 @@ export const TOOLS = {
     },
   },
   aggregate: {
-    doc: 'aggregate {group_by:state|tier|entity|status|city, state?, tier?, name?, status?, limit?:<=15} -> facility counts, penalties and formal actions per group',
+    doc: 'aggregate {group_by:company|state|tier|entity|status|city, company?, state?, tier?, name?, status?, limit?:<=15} -> facility counts, penalties and formal actions per group',
     run(a, data) {
-      const key = { state: "state", tier: "tier", entity: "entity", status: "status", city: "city" }[a.group_by] || "state";
+      const key = { company: "company", state: "state", tier: "tier", entity: "entity", status: "status", city: "city" }[a.group_by] || "state";
       const groups = new Map();
       for (const f of filterFacilities(data, { ...a, sort_by: "name" })) {
-        const k = f[key] || "(none)";
+        const k = key === "company" ? (f.company || "dow") : f[key] || "(none)";
         const g = groups.get(k) || { n: 0, pen: 0, act: 0, mix: {} };
         g.n++; g.pen += f.pen; g.act += f.actions; g.mix[f.tier] = (g.mix[f.tier] || 0) + 1;
         groups.set(k, g);
@@ -100,14 +114,15 @@ export const TOOLS = {
       ctx.actions.push({ type: "link", title: "EPA ECHO detailed facility report", url: f.echo_url });
       if (f.ex21_url) ctx.actions.push({ type: "link", title: `SEC Exhibit 21 (as of ${f.as_of})`, url: f.ex21_url });
       return { text: `[${n}] ${f.name} (RegistryID ${f.id})\nAddress: ${[f.street, f.city, f.state, f.zip].filter(Boolean).join(", ") || "n/a"}${f.county ? ` (${f.county} County)` : ""}\n` +
-        `Link tier: ${f.tier}${f.entity ? ` via Exhibit 21 entity "${f.entity}"` : " (name token only)"}${f.review ? " - NEEDS REVIEW" : ""}\n` +
+        `Company: ${companiesOf(f).join(", ")}${(f.links || []).some((l) => l.ownership_pct != null) ? ` (ownership: ${f.links.filter((l) => l.ownership_pct != null).map((l) => `${l.company} ${l.ownership_pct}%`).join(", ")})` : ""}\n` +
+        `Link tier: ${f.tier}${f.tier === "ghgrp_parent" ? ` (facility reports parent "${f.entity}" to EPA GHGRP)` : f.entity ? ` via Exhibit 21 entity "${f.entity}"` : " (name token only)"}${f.review ? " - NEEDS REVIEW" : ""}\n` +
         `Compliance status: ${f.status || "n/a"}; quarters with non-compliance: ${f.nc_qtrs ?? "n/a"}\n` +
         `Penalties recorded: ${money(f.pen)} (agency-reported; may be alleged, pending, appealed or settled); formal actions: ${f.actions}; inspections: ${f.insp}; last inspection: ${f.last_insp || "n/a"}; last penalty: ${f.last_pen || "n/a"}\n` +
         `Industry: ${f.sic || "n/a"}\nLocation: ${f.lat != null ? `approximate (${f.geo === "zip" ? "ZIP centroid" : "ECHO coordinates"})` : "unmapped (no ZIP)"}` };
     },
   },
   search_documents: {
-    doc: 'search_documents {query, doc_type?:"10-K"|"facility"} -> relevant passages from the Dow 10-K filing and EPA facility records, numbered for citation',
+    doc: 'search_documents {query, doc_type?:"10-K"|"facility"} -> relevant passages from 10-K filings and EPA facility records, numbered for citation',
     run(a, data, ctx) {
       const type = { "10-k": "10-K", "10k": "10-K", facility: "echo_facility_fact", epa: "echo_facility_fact" }[lc(a.doc_type)] || null;
       const hits = search(data.index, a.query || "", { k: 5, type });
@@ -119,7 +134,7 @@ export const TOOLS = {
     },
   },
   show_on_map: {
-    doc: "show_on_map {ids?:[RegistryID], state?, tier?, name?, city?} -> highlights facilities on the map",
+    doc: "show_on_map {ids?:[RegistryID], company?, state?, tier?, name?, city?} -> highlights facilities on the map",
     run(a, data, ctx) {
       const list = Array.isArray(a.ids) && a.ids.length ? a.ids.map((i) => data.byId.get(String(i))).filter(Boolean) : filterFacilities(data, a);
       const mapped = list.filter((f) => f.lat != null);
@@ -141,14 +156,14 @@ export const TOOLS = {
     },
   },
   export_csv: {
-    doc: "export_csv {state?, tier?, name?, city?, status?, min_penalties?, needs_review?, sort_by?} -> creates a downloadable CSV of matching facilities",
+    doc: "export_csv {company?, state?, tier?, name?, city?, status?, min_penalties?, needs_review?, sort_by?} -> creates a downloadable CSV of matching facilities",
     run(a, data, ctx) {
       const list = filterFacilities(data, a);
       if (!list.length) return { text: "No facilities matched, so no file was created." };
       const qs = new URLSearchParams();
       for (const k of FILTER_KEYS) if (a[k] != null && a[k] !== "") qs.set(k, String(a[k]));
-      const tag = [a.state, a.tier && TIERS[lc(a.tier)]].filter(Boolean).join("-").toLowerCase();
-      ctx.actions.push({ type: "file", name: `dow-facilities${tag ? "-" + tag : ""}.csv`, url: `/api/export.csv?${qs}`, rows: list.length });
+      const tag = [a.company && companyKey(data, a.company), a.state, a.tier && TIERS[lc(a.tier)]].filter(Boolean).join("-").toLowerCase();
+      ctx.actions.push({ type: "file", name: `facilities${tag ? "-" + tag : ""}.csv`, url: `/api/export.csv?${qs}`, rows: list.length });
       return { text: `CSV file created with ${list.length} rows (tiers: ${tierLine(list)}).` };
     },
   },
@@ -166,7 +181,7 @@ export function runTool(name, args, data, ctx) {
   }
 }
 
-const COLS = [["RegistryID", "id"], ["Name", "name"], ["Street", "street"], ["City", "city"], ["State", "state"], ["ZIP", "zip"],
+const COLS = [["RegistryID", "id"], ["Name", "name"], ["Company", "company"], ["Street", "street"], ["City", "city"], ["State", "state"], ["ZIP", "zip"],
   ["County", "county"], ["LinkTier", "tier"], ["MatchedExhibit21Entity", "entity"], ["NeedsReview", "review"],
   ["ComplianceStatus", "status"], ["PenaltiesUSD", "pen"], ["FormalActions", "actions"], ["Inspections", "insp"],
   ["LastInspection", "last_insp"], ["LastPenalty", "last_pen"], ["LocationPrecision", "geo"], ["Lat", "lat"], ["Lon", "lon"],

@@ -51,7 +51,7 @@ async function csv(req, env, url) {
   const args = Object.fromEntries(url.searchParams);
   const list = filterFacilities(data, args);
   return new Response(facilitiesToCsv(list), { headers: {
-    "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="dow-facilities.csv"',
+    "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="facilities.csv"',
     "x-rows": String(list.length), "cache-control": "no-store" } });
 }
 

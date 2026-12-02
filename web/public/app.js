@@ -8,13 +8,26 @@ const TIER_COLOR = { ex21_exact: "#33ff66", ghgrp_parent: "#33ccff", ex21_prefix
 const TIER_LABEL = { ex21_exact: "exact", ghgrp_parent: "GHGRP parent", ex21_prefix: "prefix", token_only: "token only" };
 const money = (n) => "$" + Math.round(n || 0).toLocaleString("en-US");
 const DEFAULT_TIERS = ["ex21_exact", "ghgrp_parent", "ex21_prefix"];
+// AI match check (dow/ai_match.py): 0-1 score that the facility really belongs to the linked company.
+const AI_HIDE_BELOW = 0.4;
+const AI_LABEL = { likely: "likely a real link", uncertain: "uncertain", unlikely: "probably not this company" };
+const pct = (x) => `${Math.round(x * 100)}%`;
+function aiHtml(f) {
+  const links = (f.links || [{ company: f.company, ai: f.ai }]).filter((l) => l.ai);
+  if (!links.length) return "";
+  return links.map((l) => `<div class="ai ai-${esc(l.ai.verdict)}" title="${l.ai.llm ? "Embeddings + LLM judge" : "Embeddings and link evidence only (LLM has not judged this link yet)"}">
+    <b>AI match check${links.length > 1 ? ` (${esc(coName(l.company))})` : ""}:</b> ${pct(l.ai.score)}, ${esc(AI_LABEL[l.ai.verdict] || l.ai.verdict)}
+    <div class="ai-bar"><i style="width:${pct(l.ai.score)}"></i></div><span class="dim">${esc(l.ai.reason)}${l.ai.llm ? "" : " (embeddings only)"}</span>
+    <a href="/eval.html" target="_blank" rel="noopener" class="dim">How accurate is this?</a></div>`).join("");
+}
 const S = { facs: [], byId: new Map(), meta: null, fin: null, map: null, ready: false, tiers: new Set(DEFAULT_TIERS),
-  company: "", state: "", q: "", sel: null, tab: "overview", civic: new Map(), hi: [], history: [], busy: false, cmds: [], ci: -1 };
+  company: "", state: "", q: "", aiHide: false, sel: null, tab: "overview", civic: new Map(), hi: [], history: [], busy: false, cmds: [], ci: -1 };
 
 /* ---------- data + filters ---------- (test deploy : 1) */
 const visible = () => {
   const q = S.q.trim().toLowerCase(), hi = new Set(S.hi);
   return S.facs.filter((f) => hi.has(f.id) || (S.tiers.has(f.tier) && (!S.state || f.state === S.state) && (!S.company || coKeys(f).includes(S.company)) &&
+    (!S.aiHide || !f.ai || f.ai.score >= AI_HIDE_BELOW) &&
     (!q || `${f.name} ${f.city} ${f.entity || ""} ${f.id}`.toLowerCase().includes(q))))
     .sort((a, b) => b.pen - a.pen);
 };
@@ -37,7 +50,7 @@ function drawTiers() {
   $("#tiers").innerHTML = Object.keys(TIER_COLOR).filter((t) => t !== "ghgrp_parent" || S.meta.tiers[t]).map((t) => {
     const m = S.meta.tiers[t] || { facilities: 0, penalties: 0 };
     return `<label class="tier"><input type="checkbox" data-tier="${t}" ${S.tiers.has(t) ? "checked" : ""}><i style="background:${TIER_COLOR[t]}"></i><span>${TIER_LABEL[t]} (${m.facilities})</span><span>${money(m.penalties)}</span></label>`;
-  }).join("");
+  }).join("") + (S.meta.ai_match ? `<label class="tier" title="Hides facilities whose AI match score is below ${pct(AI_HIDE_BELOW)}"><input type="checkbox" data-ai-hide ${S.aiHide ? "checked" : ""}><i class="ai-dot"></i><span>Hide links the AI rejects (${S.meta.ai_match.verdicts.unlikely || 0})</span><span></span></label>` : "");
 }
 
 /* ---------- map ---------- */
@@ -96,6 +109,7 @@ function select(id, { fly = true } = {}) {
   $("#dossier").innerHTML = `<h3>${esc(f.name)}</h3><span class="badge b-${esc(f.tier)}">${esc(TIER_LABEL[f.tier] || f.tier)}</span>
     <div class="tabs" role="tablist">${tab("overview", "Overview")}${tab("reps", "Representatives")}${tab("action", "Take action")}</div>
     <div class="pane" data-pane="overview" ${S.tab === "overview" ? "" : "hidden"}>
+    ${aiHtml(f)}
     ${f.review ? '<div class="alert"><b>Needs review.</b> This link is a name match, not a confirmed ownership record.</div>' : ""}
     <table>${row("Registry ID", esc(f.id))}${row("Company", esc(coKeys(f).map(coName).join(", ")))}${row("Matched entity", esc(f.entity))}${row("Ownership", (f.links || []).filter((l) => l.ownership_pct != null).map((l) => `${esc(coName(l.company))} ${esc(l.ownership_pct)}%`).join(", "))}${row("Address", esc([f.street, f.city, f.state, f.zip].filter(Boolean).join(", ")))}
     ${row("Compliance", esc(f.status))}${row("Penalties", `${money(f.pen)} <span class="dim">(agency-reported)</span>`)}${row("Formal actions", f.actions)}
@@ -331,9 +345,9 @@ function loadModels() {
 
 /* ---------- csv ---------- */
 function csvOfVisible() {
-  const cols = [["RegistryID", "id"], ["Name", "name"], ["Company", "company"], ["City", "city"], ["State", "state"], ["LinkTier", "tier"], ["MatchedEntity", "entity"], ["NeedsReview", "review"], ["Status", "status"], ["PenaltiesUSD", "pen"], ["FormalActions", "actions"], ["Inspections", "insp"], ["EchoUrl", "echo_url"]];
+  const cols = [["RegistryID", "id"], ["Name", "name"], ["Company", "company"], ["City", "city"], ["State", "state"], ["LinkTier", "tier"], ["MatchedEntity", "entity"], ["NeedsReview", "review"], ["AIMatchScore", "ai_score"], ["AIMatchReason", "ai_reason"], ["Status", "status"], ["PenaltiesUSD", "pen"], ["FormalActions", "actions"], ["Inspections", "insp"], ["EchoUrl", "echo_url"]];
   const cell = (v) => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const text = [cols.map((c) => c[0]).join(","), ...visible().map((f) => cols.map(([, k]) => cell(f[k])).join(","))].join("\r\n");
+  const text = [cols.map((c) => c[0]).join(","), ...visible().map((f) => ({ ...f, ai_score: f.ai?.score, ai_reason: f.ai?.reason })).map((f) => cols.map(([, k]) => cell(f[k])).join(","))].join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = "facilities-filtered.csv"; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -367,7 +381,7 @@ async function boot() {
   $("#model-pick").addEventListener("change", (e) => { try { localStorage.setItem(MODEL_KEY, e.target.value); } catch { /* private mode */ }
     const o = (S.models || []).find((x) => x.id === e.target.value); showModelName(o);
     if (o) addMsg("bot", "SYSTEM", renderMarkdown(`Model: **${o.label}**. ${o.note}${o.daily_limit ? ` Limit: ${o.daily_limit} questions a day per visitor.` : ""}`)); });
-  $("#tiers").addEventListener("change", (e) => { const t = e.target.dataset.tier; if (!t) return; e.target.checked ? S.tiers.add(t) : S.tiers.delete(t); refresh(); });
+  $("#tiers").addEventListener("change", (e) => { if ("aiHide" in e.target.dataset) { S.aiHide = e.target.checked; refresh(); return; } const t = e.target.dataset.tier; if (!t) return; e.target.checked ? S.tiers.add(t) : S.tiers.delete(t); refresh(); });
   $("#state").addEventListener("change", (e) => { S.state = e.target.value; refresh(); });
   $("#company").addEventListener("change", (e) => { S.company = e.target.value; refresh(); });
   $("#q").addEventListener("input", (e) => { S.q = e.target.value; refresh(); });

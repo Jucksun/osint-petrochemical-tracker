@@ -1,0 +1,34 @@
+{
+ "generated_at": "2026-12-02T23:28:36Z",
+ "labeled_pairs": 195,
+ "unsure_excluded": 15,
+ "threshold": 0.5,
+ "description": "210 company links drawn at random from every company and link tier, plus extra keyword-only links, were labeled one at a time from the facility name, place, industry codes and public ownership history. Links that could not be decided are left out. Recall counts only links the name rules found.",
+ "methods": [
+  {
+   "name": "Name rules: accept every link",
+   "precision": 0.831,
+   "recall": 1.0,
+   "f1": 0.908,
+   "accuracy": 0.831,
+   "n": 195,
+   "tp": 162,
+   "fp": 33,
+   "fn": 0,
+   "tn": 0
+  },
+  {
+   "name": "Name rules: hide keyword-only links (site default)",
+   "precision": 0.88,
+   "recall": 0.5,
+   "f1": 0.638,
+   "accuracy": 0.528,
+   "n": 195,
+   "tp": 81,
+   "fp": 11,
+   "fn": 81,
+   "tn": 22
+  }
+ ],
+ "examples": []
+}

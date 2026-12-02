@@ -77,6 +77,22 @@ def company_names(con):
     return {"dow": "Dow"}
 
 
+def ai_checks(con):
+    """AI match scores from dow.ai_match, keyed by (company, RegistryID). Empty if never run."""
+    if "ai_link_check" not in tables(con):
+        return {}
+    out = {}
+    for c, rid, score, verdict, reason, llm in con.execute(
+            "SELECT company, CAST(RegistryID AS VARCHAR), score, verdict, reason, llm_verdict IS NOT NULL "
+            "FROM ai_link_check").fetchall():
+        if nn(score) is None:
+            continue
+        reason = nn(reason) or ""
+        out[(c, rid)] = {"score": round(float(score), 2), "verdict": verdict, "llm": bool(llm),
+                         "reason": reason[:160] + ("…" if len(reason) > 160 else "")}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default="notebooks/dow-edgar-echo-demo/out/dow.duckdb")
@@ -91,13 +107,15 @@ def main():
     if "company" not in cols:  # single-company Dow demo database
         df["company"] = "dow"
     names = company_names(con)
+    ai = ai_checks(con)
     facs, by_id = [], {}
     for r in df.to_dict("records"):
         rid = str(r["RegistryID"])
         link = {"company": r["company"], "tier": r["tier"], "entity": nn(r.get("matched_entity")),
                 "review": bool(r["needs_review"]), "evidence": nn(r.get("evidence")) or r["tier"],
                 "ex21_url": nn(r.get("ex21_url")), "as_of": nn(r.get("as_of")),
-                "ghgrp_parent": nn(r.get("ghgrp_parent")), "ownership_pct": nn(r.get("ownership_pct"))}
+                "ghgrp_parent": nn(r.get("ghgrp_parent")), "ownership_pct": nn(r.get("ownership_pct")),
+                "ai": ai.get((r["company"], rid))}
         if rid in by_id:
             by_id[rid]["links"].append(link)
             continue
@@ -128,7 +146,9 @@ def main():
         best = f["links"][0]
         f.update(company=best["company"], companies=sorted({x["company"] for x in f["links"]}),
                  tier=best["tier"], entity=best["entity"], review=best["review"],
-                 ex21_url=best["ex21_url"], as_of=best["as_of"])
+                 ex21_url=best["ex21_url"], as_of=best["as_of"], ai=best["ai"])
+        if f["ai"] is None:
+            del f["ai"]
         if len(f["links"]) == 1:  # keep the file small for the common case
             del f["links"]
 
@@ -168,6 +188,13 @@ def main():
                    "chunks": len(chunks), "ex21_entities": len(ex21)},
         "tiers": tiers,
     }
+    if ai:
+        v = {}
+        for f in facs:
+            if f.get("ai"):
+                v[f["ai"]["verdict"]] = v.get(f["ai"]["verdict"], 0) + 1
+        meta["ai_match"] = {"verdicts": v, "judged_by_llm": sum(1 for x in ai.values() if x["llm"]),
+                            "links": len(ai)}
     for name, obj in (("facilities", facs), ("chunks", chunks), ("ex21", ex21), ("meta", meta)):
         (out / f"{name}.json").write_text(json.dumps(obj, separators=(",", ":"), ensure_ascii=False))
     print(json.dumps(meta["counts"]), json.dumps(tiers))

@@ -120,6 +120,7 @@ export const TOOLS = {
       return { text: `[${n}] ${f.name} (RegistryID ${f.id})\nAddress: ${[f.street, f.city, f.state, f.zip].filter(Boolean).join(", ") || "n/a"}${f.county ? ` (${f.county} County)` : ""}\n` +
         `Company: ${companiesOf(f).join(", ")}${(f.links || []).some((l) => l.ownership_pct != null) ? ` (ownership: ${f.links.filter((l) => l.ownership_pct != null).map((l) => `${l.company} ${l.ownership_pct}%`).join(", ")})` : ""}\n` +
         `Link tier: ${f.tier}${f.tier === "ghgrp_parent" ? ` (facility reports parent "${f.entity}" to EPA GHGRP)` : f.entity ? ` via Exhibit 21 entity "${f.entity}"` : " (name token only)"}${f.review ? " - NEEDS REVIEW" : ""}\n` +
+        ((f.links || [f]).filter((l) => l.ai).map((l) => `AI match check${f.links ? ` (${l.company})` : ""}: ${Math.round(l.ai.score * 100)}% (${l.ai.verdict}) - ${l.ai.reason}${l.ai.llm ? "" : " [embeddings only]"}\n`).join("")) +
         `Compliance status: ${f.status || "n/a"}; quarters with non-compliance: ${f.nc_qtrs ?? "n/a"}\n` +
         `Penalties recorded: ${money(f.pen)} (agency-reported; may be alleged, pending, appealed or settled); formal actions: ${f.actions}; inspections: ${f.insp}; last inspection: ${f.last_insp || "n/a"}; last penalty: ${f.last_pen || "n/a"}\n` +
         `Industry: ${f.sic || "n/a"}\nLocation: ${f.lat != null ? `approximate (${f.geo === "zip" ? "ZIP centroid" : "ECHO coordinates"})` : "unmapped (no ZIP)"}` };

@@ -63,7 +63,8 @@ test("page boots: filters, list, tiers, suggestions", { skip }, async () => {
   const meta = JSON.parse(await readFile(path.join(PUB, "data/meta.json"), "utf8"));
   const notToken = Object.entries(meta.tiers).filter(([k]) => k !== "token_only").reduce((n, [, v]) => n + v.facilities, 0);
   assert.match(d.querySelector("#count").textContent, new RegExp(`^${notToken} shown`));
-  assert.equal(d.querySelectorAll("#tiers input").length, meta.tiers.ghgrp_parent ? 4 : 3);
+  assert.equal(d.querySelectorAll("#tiers input[data-tier]").length, meta.tiers.ghgrp_parent ? 4 : 3);
+  assert.equal(d.querySelectorAll("#tiers input[data-ai-hide]").length, meta.ai_match ? 1 : 0);
   assert.ok(d.querySelectorAll("#list li").length > 50);
   assert.ok(d.querySelector("#state").options.length > 5);
   assert.match(d.querySelector("#asof").textContent, /Exhibit 21 as of/);
@@ -212,4 +213,21 @@ test("AI navigation tools switch tabs and filters, streaming the answer", { skip
   assert.equal(d2.querySelector('#dossier [data-pane="action"]').hidden, false);
   assert.equal(d2.querySelector("#state").value, "TX");
   await u2(() => /Opened the dossier/.test(d2.querySelector("#log").textContent));
+});
+
+test("AI match check: dossier shows the score and the toggle hides rejected links", { skip }, async () => {
+  const facs = JSON.parse(await readFile(path.join(PUB, "data/facilities.json"), "utf8"));
+  const meta = JSON.parse(await readFile(path.join(PUB, "data/meta.json"), "utf8"));
+  if (!meta.ai_match) return; // data exported before the first AI run
+  const { d, w } = await makePage([]);
+  const box = d.querySelector("#tiers input[data-ai-hide]");
+  const before = parseInt(d.querySelector("#count").textContent, 10);
+  box.checked = true;
+  box.dispatchEvent(new w.Event("change", { bubbles: true }));
+  const after = parseInt(d.querySelector("#count").textContent, 10);
+  const shown = facs.filter((f) => f.tier !== "token_only");
+  assert.equal(before - after, shown.filter((f) => f.ai && f.ai.score < 0.4).length);
+  d.querySelector("#list li").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  const sel = facs.find((x) => x.id === d.querySelector("#list li").dataset.id);
+  if (sel.ai) assert.match(d.querySelector("#dossier .ai").textContent, new RegExp(`AI match check[^:]*: ${Math.round(sel.ai.score * 100)}%`));
 });

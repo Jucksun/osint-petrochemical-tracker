@@ -112,6 +112,7 @@ export const TOOLS = {
       if (!f) return { text: "No facility found for that id or name." };
       const n = addSource(ctx, { title: `EPA ECHO: ${f.name}`, url: f.echo_url, type: "facility", chunk: f.id });
       if (f.lat != null) ctx.actions.push({ type: "map", ids: [f.id], label: f.name });
+      ctx.actions.push({ type: "open", id: f.id, tab: "overview" });
       ctx.actions.push({ type: "link", title: "EPA ECHO detailed facility report", url: f.echo_url });
       if (f.ex21_url) ctx.actions.push({ type: "link", title: `SEC Exhibit 21 (as of ${f.as_of})`, url: f.ex21_url });
       return { text: `[${n}] ${f.name} (RegistryID ${f.id})\nAddress: ${[f.street, f.city, f.state, f.zip].filter(Boolean).join(", ") || "n/a"}${f.county ? ` (${f.county} County)` : ""}\n` +
@@ -169,6 +170,87 @@ export const TOOLS = {
       }).join("\n\n") + "\nTiers must not be added together. Penalties are agency-reported and only cover name-linked active facilities." };
     },
   },
+  open_facility: {
+    doc: 'open_facility {id: RegistryID or name, tab?:"overview"|"reps"|"action"} -> opens the facility dossier on the page (reps = Representatives tab, action = Take action tab with open comment periods)',
+    run(a, data, ctx) {
+      const { f, many } = resolveFacility(data, a.id ?? a.name);
+      if (many) return { text: "Several facilities match. Ask which one, or call again with a RegistryID:\n" + many.map(line).join("\n") };
+      if (!f) return { text: "No facility found for that id or name." };
+      const tab = ["overview", "reps", "action"].includes(a.tab) ? a.tab : "overview";
+      ctx.actions.push({ type: "open", id: f.id, tab });
+      if (f.lat != null) ctx.actions.push({ type: "map", ids: [f.id], label: f.name });
+      return { text: `Opened the dossier for ${f.name} (RegistryID ${f.id}) on the ${{ overview: "Overview", reps: "Representatives", action: "Take action" }[tab]} tab.` };
+    },
+  },
+  set_filters: {
+    doc: 'set_filters {company?, state?:"TX", tiers?:["ex21_exact","ghgrp_parent","ex21_prefix","token_only"], search?:"text", clear?:bool} -> changes the filter panel and facility list the visitor sees (clear resets everything first)',
+    run(a, data, ctx) {
+      const act = { type: "filter", fit: true };
+      if (a.clear === true || lc(a.clear) === "true") act.clear = true;
+      if (a.company) act.company = companyKey(data, a.company);
+      if (a.state) act.state = String(a.state).toUpperCase().slice(0, 2);
+      const tiers = (Array.isArray(a.tiers) ? a.tiers : a.tiers ? String(a.tiers).split(",") : a.tier ? [a.tier] : []).map((t) => TIERS[lc(String(t).trim())]).filter(Boolean);
+      if (tiers.length) act.tiers = [...new Set(tiers)];
+      if (a.search != null) act.q = String(a.search).slice(0, 80);
+      ctx.actions.push(act);
+      const list = filterFacilities(data, { company: act.company, state: act.state });
+      const shown = tiers.length ? list.filter((f) => tiers.includes(f.tier)) : list;
+      return { text: `Filters set${act.clear ? " (cleared first)" : ""}: ${[act.company && `company ${act.company}`, act.state && `state ${act.state}`, tiers.length && `tiers ${tiers.join(",")}`, act.q && `search "${act.q}"`].filter(Boolean).join(", ") || "none"}. About ${shown.length} facilities match before the search text.` };
+    },
+  },
+  open_panel: {
+    doc: 'open_panel {panel:"revenue"|"methodology"} -> opens the Revenue vs fines table or the Methodology window',
+    run(a, data, ctx) {
+      const panel = /method/i.test(a.panel) ? "methodology" : "revenue";
+      ctx.actions.push({ type: "panel", panel });
+      return { text: `Opened the ${panel === "revenue" ? "Revenue vs fines" : "Methodology"} window.` };
+    },
+  },
+  make_pdf: {
+    doc: 'make_pdf {id: RegistryID or name, style?:"flyer"|"data"} -> a printable flyer/handout (plain language, reps, take-action box) or a full data breakdown; the visitor saves it as PDF',
+    run(a, data, ctx) {
+      const { f, many } = resolveFacility(data, a.id ?? a.name);
+      if (many) return { text: "Several facilities match; use a RegistryID:\n" + many.map(line).join("\n") };
+      if (!f) return { text: "No facility found for that id or name." };
+      const style = lc(a.style).startsWith("data") ? "data" : "flyer";
+      const url = `/print.html?id=${encodeURIComponent(f.id)}&style=${style}`;
+      ctx.actions.push({ type: "pdf", id: f.id, style, url });
+      return { text: `${style === "data" ? "Data breakdown" : "Flyer"} for ${f.name} is ready (a button opens it; the visitor picks Save as PDF).` };
+    },
+  },
+  representatives: {
+    doc: "representatives {id: RegistryID or name} -> the facility's US senators, House member (and state legislators when configured), with contact links; also opens the Representatives tab",
+    async run(a, data, ctx) {
+      const { f, many } = resolveFacility(data, a.id ?? a.name);
+      if (many) return { text: "Several facilities match; use a RegistryID:\n" + many.map(line).join("\n") };
+      if (!f) return { text: "No facility found for that id or name." };
+      ctx.actions.push({ type: "open", id: f.id, tab: "reps" });
+      if (!ctx.civic) return { text: "Representative lookup is not available here. The Representatives tab is open." };
+      const c = await ctx.civic(f);
+      const n = addSource(ctx, { title: "unitedstates/congress-legislators", url: "https://github.com/unitedstates/congress-legislators", type: "civic", chunk: "civic-reps" });
+      if (!c.reps?.length) return { text: `No representatives found for ${f.name}. ${(c.notes || []).join(" ")}` };
+      return { text: `[${n}] Representatives for ${f.name} (${f.state}${c.location?.congressional_district != null ? `, congressional district ${c.location.congressional_district || "at-large"}` : ""}):\n` +
+        c.reps.map((r) => `${r.chamber}: ${r.name} (${r.party || "?"})${r.phone ? ` phone ${r.phone}` : ""}${r.contact_url || r.url ? ` ${r.contact_url || r.url}` : ""}`).join("\n") +
+        ((c.notes || []).length ? `\nNotes: ${c.notes.join(" ")}` : "") };
+    },
+  },
+  comment_periods: {
+    doc: "comment_periods {id: RegistryID or name} -> open federal public comment periods that mention the company or the facility's county, with links to comment; also opens the Take action tab",
+    async run(a, data, ctx) {
+      const { f, many } = resolveFacility(data, a.id ?? a.name);
+      if (many) return { text: "Several facilities match; use a RegistryID:\n" + many.map(line).join("\n") };
+      if (!f) return { text: "No facility found for that id or name." };
+      ctx.actions.push({ type: "open", id: f.id, tab: "action" });
+      if (!ctx.civic) return { text: "Comment period lookup is not available here. The Take action tab is open." };
+      const c = await ctx.civic(f);
+      const open = (c.comment_periods || []).filter((p) => p.status !== "closed");
+      if (!open.length) return { text: `No open federal comment periods found for ${f.name} right now (searched: ${(c.search_terms || []).map((t) => t.term).join(", ")}).` };
+      return { text: `Open comment periods for ${f.name}:\n` + open.slice(0, 8).map((p) => {
+        const n = addSource(ctx, { title: p.title, url: p.url, type: "civic", chunk: p.docket_id || p.url });
+        return `[${n}] ${p.title} (${p.agency || "agency n/a"}${p.docket_id ? `, docket ${p.docket_id}` : ""}) closes ${p.closes || "n/a"}${p.comment_url ? `; comment at ${p.comment_url}` : ""}`;
+      }).join("\n") };
+    },
+  },
   export_csv: {
     doc: "export_csv {company?, state?, tier?, name?, city?, status?, min_penalties?, needs_review?, sort_by?} -> creates a downloadable CSV of matching facilities",
     run(a, data, ctx) {
@@ -185,13 +267,21 @@ export const TOOLS = {
 
 export function toolDocs() { return Object.values(TOOLS).map((t) => "- " + t.doc).join("\n"); }
 
+// Tools that only change what the visitor sees. When a reply calls nothing else, the agent can finish
+// without a second model round, because the model does not need their results to answer.
+export const NAV_TOOLS = new Set(["open_facility", "set_filters", "open_panel", "make_pdf", "show_on_map", "show_satellite", "export_csv"]);
+
+// Returns { text } directly for in-memory tools, or a promise for the network ones (representatives,
+// comment_periods). The agent awaits all of them together.
 export function runTool(name, args, data, ctx) {
   const t = TOOLS[name];
   if (!t) return { text: `Unknown tool "${name}". Available: ${Object.keys(TOOLS).join(", ")}.` };
+  const failed = (e) => ({ text: `Tool ${name} failed: ${e?.message || e}` });
   try {
-    return t.run(args && typeof args === "object" ? args : {}, data, ctx);
+    const r = t.run(args && typeof args === "object" ? args : {}, data, ctx);
+    return r && typeof r.then === "function" ? r.catch(failed) : r;
   } catch (e) {
-    return { text: `Tool ${name} failed: ${e.message}` };
+    return failed(e);
   }
 }
 

@@ -16,10 +16,15 @@ run_worker_first = ["/api/*"]
 binding = "AI"
 
 [vars]
-# Tried in order; the first that answers wins. Change these without touching code.
-CHAT_MODELS = "@cf/zai-org/glm-4.7-flash,@cf/qwen/qwen3-30b-a3b-fp8,@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# Tried in order; the first that starts answering within 12s wins. Change these without touching code.
+# Fast non-reasoning models go first: "thinking" models (GLM-4.7-flash, Qwen3) write hidden reasoning
+# before every reply, which was the main cause of slow answers. To use a paid model later, put
+# "ext:<model-name>" first and set LLM_API_BASE here plus the LLM_API_KEY secret (see README).
+CHAT_MODELS = "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/mistralai/mistral-small-3.1-24b-instruct,@cf/zai-org/glm-4.7-flash"
 # Optional: name of an AI Gateway to route through (adds logs + caching). Leave empty to skip.
 AI_GATEWAY = ""
+# Only needed for "ext:" models in CHAT_MODELS: an OpenAI-compatible base URL, e.g. https://api.openai.com/v1
+LLM_API_BASE = ""
 
 # PR/branch builds run `cd web && npx wrangler preview`, which needs this block. Previews don't
 # inherit production bindings or vars, so the ones the Worker reads are repeated here. No routes:
@@ -30,5 +35,6 @@ AI_GATEWAY = ""
 binding = "AI"
 
 [previews.vars]
-CHAT_MODELS = "@cf/zai-org/glm-4.7-flash,@cf/qwen/qwen3-30b-a3b-fp8,@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+CHAT_MODELS = "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/mistralai/mistral-small-3.1-24b-instruct,@cf/zai-org/glm-4.7-flash"
 AI_GATEWAY = ""
+LLM_API_BASE = ""

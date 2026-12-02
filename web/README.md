@@ -7,14 +7,16 @@ highlight the map, show aerial images, link records and create CSV files.
 ```
 public/            static site + data (served by Cloudflare, no server)
   index.html app.js style.css render.js
+  intents.js       instant navigation: simple "go there" requests answered in the browser, no AI call
   print.html print.js print.css report.js   per-facility PDF export (flyer or data breakdown)
   data/*.json      exported from DuckDB by scripts/export_data.py
 src/               the Worker (only /api/* runs it)
   worker.js        routes, validation, rate limit, same-origin check
-  agent.js         tool-calling loop + system prompt
-  tools.js         find_facilities, aggregate, facility_detail, search_documents,
-                   show_on_map, show_satellite, export_csv
-  llm.js           Workers AI client with model fallback
+  agent.js         tool-calling loop + system prompt, streaming, parallel tools
+  tools.js         find_facilities, aggregate, facility_detail, search_documents, revenue_vs_fines,
+                   representatives, comment_periods (data) and open_facility, set_filters,
+                   open_panel, make_pdf, show_on_map, show_satellite, export_csv (navigation)
+  llm.js           Workers AI (or any OpenAI-compatible API) client with streaming + model fallback
   search.js        BM25 keyword search      verify.js  answer checks
   civic.js         /api/civic: representatives + open comment periods per facility
 test/              npm test
@@ -117,11 +119,44 @@ The PDF/handout export can also read static copies:
 `node web/scripts/export_civic.mjs` writes `public/data/representatives.json` and
 `public/data/comment_periods.json` (same keys from the environment, all optional).
 
+## How the AI analyst stays fast (and free)
+
+1. **Instant navigation, no AI.** `public/intents.js` answers simple requests in the browser in a few
+   milliseconds: `open <facility or ID>`, `reps for <facility>`, `comment periods for this`,
+   `flyer for <facility>`, `data breakdown for this`, `aerial view of <facility>`, `show only Texas`,
+   `filter by ExxonMobil`, `exact matches in LA`, `clear filters`, `revenue vs fines`, `methodology`,
+   `export csv`. Real questions ("which", "how many", "compare"...) go to the AI. Type `help` on the site.
+2. **Fast model first.** `CHAT_MODELS` starts with non-reasoning models. Reasoning models (GLM-4.7-flash,
+   Qwen3) write hidden "thinking" before every reply, which made each answer take 20-60s. They are now a
+   fallback only, and a model that has not started answering within 12s is skipped (it used to wait 25s).
+3. **Streaming.** The answer appears word by word as the model writes it, with a status line
+   ("USING FIND_FACILITIES") while tools run.
+4. **Fewer round trips.** The model is told to request every lookup in one reply (up to 4); they run in
+   parallel. When it only asks to navigate (open a tab, filter, make a PDF), the page changes and no second
+   model call is made.
+5. **Caching.** A first question (no history, no filters or open facility) is answered from the edge cache
+   for an hour after the first time, so the suggestion buttons come back instantly. Civic lookups
+   (representatives, comment periods) are cached for 6 hours and shared with the dossier tabs.
+
+The AI can drive the whole page with these tools: `open_facility` (Overview, Representatives or Take
+action tab), `set_filters` (company, state, tiers, search), `open_panel` (Revenue vs fines, Methodology),
+`make_pdf` (flyer or data breakdown), `show_on_map`, `show_satellite`, `export_csv`, plus the data tools
+`representatives` and `comment_periods`. It also knows which facility and filters are on screen, so
+"make a flyer for this" works.
+
 ## Change the AI model
 
 Edit `CHAT_MODELS` in `wrangler.toml` (comma-separated; first that answers wins; the rest are fallbacks).
 Browse models at https://developers.cloudflare.com/workers-ai/models/. The tool protocol is plain text,
 so any chat model works, but stronger models follow it better. The active model shows in the terminal title bar.
+
+**Upgrading to a paid model later** (any OpenAI-compatible chat API):
+
+1. In `wrangler.toml`, set `LLM_API_BASE` to the provider's base URL (for example `https://api.openai.com/v1`).
+2. Add the key as a secret: Cloudflare dashboard > Workers & Pages > petrochemicals > Settings >
+   Variables and Secrets > Add > type *Secret*, name `LLM_API_KEY`. Or `npx wrangler secret put LLM_API_KEY`.
+3. Put `ext:<model-name>` first in `CHAT_MODELS` and keep a free `@cf/...` model after it, so the site
+   still answers if the paid API fails or runs out of credit.
 
 ## Local testing
 
@@ -135,6 +170,7 @@ Workers AI (needs `wrangler login`). Optional: `npm i --no-save jsdom` enables t
 | Deploy fails: hostname already has DNS records | Delete the existing `petrochemicals` DNS record in the zone, redeploy. |
 | Deploy fails on the domain | `jacksonsobservatory.com` must be a zone on the same Cloudflare account. |
 | Terminal says "AI service is unavailable" | Open `/api/chat` errors in Workers > Logs. The message lists which models failed. Try another model in `CHAT_MODELS`. |
-| Answers show raw `<tool>` text or "unverified" warnings often | The model is not following the tool protocol. Put a stronger model first in `CHAT_MODELS`. |
+| Answers show raw `<tool>` text or "unverified" warnings often | The model is not following the tool protocol. Put a stronger model first in `CHAT_MODELS` (for example `@cf/meta/llama-3.3-70b-instruct-fp8-fast`). |
+| Answers are slow again | Check the model name in the terminal title bar. If it is a reasoning model (GLM, Qwen3, gpt-oss, QwQ), the fast model ahead of it failed: see Workers > Logs, or put another fast model first. |
 | Map is blank but list works | Basemap tiles or the MapLibre CDN are blocked by the visitor's network or an extension. |
 | Aerial image says "failed to load" | The Esri imagery service is rate-limited or down; it is a convenience, not required. |

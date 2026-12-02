@@ -44,8 +44,11 @@ async function makePage(replies) {
   const render = (await readFile(path.join(PUB, "render.js"), "utf8")).replace(/^export /gm, "");
   const ratio = (await readFile(path.join(PUB, "ratio.js"), "utf8")).replace(/^import .*$/gm, "").replace(/^export /gm, "");
   const civicView = (await readFile(path.join(PUB, "civic-view.js"), "utf8")).replace(/^import .*$/gm, "").replace(/^export /gm, "");
+  const intents = (await readFile(path.join(PUB, "intents.js"), "utf8")).replace(/^export /gm, "");
   const app = (await readFile(path.join(PUB, "app.js"), "utf8")).replace(/^import .*$/gm, "");
-  w.eval(render + "\n" + ratio + "\n" + civicView + "\n" + app);
+  if (!w.TextDecoder) w.TextDecoder = TextDecoder;
+  w.open = (u) => { calls.opened = (calls.opened || []).concat(u); };
+  w.eval(render + "\n" + ratio + "\n" + civicView + "\n" + intents + "\n" + app);
   const until = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error("timeout waiting for UI"); };
   const ask = (text) => { w.document.querySelector("#prompt").value = text; w.document.querySelector("#form").dispatchEvent(new w.Event("submit", { cancelable: true, bubbles: true })); };
   await until(() => w.document.querySelector(".suggest button"));
@@ -74,9 +77,9 @@ test("tier toggle, state filter and search update the list; selecting shows the 
 
 test("AI answer renders with citations, map action highlights the map, file + link + image attach", { skip }, async () => {
   const { d, calls, until, ask } = await makePage([
-    [tool("show_on_map", { state: "MI" }), tool("export_csv", { state: "MI" })].join("\n"),
+    [tool("find_facilities", { state: "MI" }), tool("show_on_map", { state: "MI" }), tool("export_csv", { state: "MI" })].join("\n"),
     "Michigan facilities are highlighted on the map. **Done.**"]);
-  ask("Show Michigan facilities on the map");
+  ask("Which Michigan facilities have penalties? Map them and give me a CSV");
   await until(() => d.querySelector(".maplink"));
   await until(() => /Done\./.test(d.querySelector("#log").textContent));
   assert.ok(d.querySelector(".filecard").getAttribute("href").startsWith("/api/export.csv?state=MI"));
@@ -148,4 +151,47 @@ test("Representatives and Take action tabs load civic data once and show it", { 
     assert.equal(upstream, before, "second tab reuses the first lookup");
     assert.match(d.querySelector('#dossier [data-pane="action"]').textContent, /OPENSTATES_API_KEY/);
   } finally { globalThis.fetch = real; }
+});
+
+test("instant navigation: filters, opens a facility on a tab and makes a flyer with no AI call", { skip }, async () => {
+  const { d, calls, until, ask } = await makePage([new Error("the AI must not be called")]);
+  ask("show only Michigan");
+  await until(() => /Filtered to state MI/.test(d.querySelector("#log").textContent));
+  assert.equal(d.querySelector("#state").value, "MI");
+  assert.ok([...d.querySelectorAll("#list li[data-id]")].length > 0);
+  const name = d.querySelector("#list li[data-id] .n").textContent;
+  const id = d.querySelector("#list li[data-id]").dataset.id;
+  ask(`reps for ${id}`);
+  await until(() => d.querySelector("#dossier h3"));
+  assert.equal(d.querySelector("#dossier h3").textContent, name);
+  assert.equal(d.querySelector('#dossier [data-pane="reps"]').hidden, false);
+  ask("make a flyer for this");
+  await until(() => (calls.opened || []).length);
+  assert.match(calls.opened[0], new RegExp(`/print\\.html\\?id=${id}&style=flyer`));
+  assert.ok(d.querySelector(".filecard[href*='print.html']"));
+  ask("clear filters");
+  await until(() => d.querySelector("#state").value === "");
+  assert.doesNotMatch(d.querySelector("#log").textContent, /ERR/);
+});
+
+test("ambiguous facility names offer choices that open the right one", { skip }, async () => {
+  const { d, w, until, ask } = await makePage([]);
+  ask("open freeport");
+  await until(() => d.querySelectorAll(".suggest button[data-cmd]").length);
+  const b = d.querySelectorAll(".suggest button[data-cmd]")[0];
+  const id = b.dataset.cmd.match(/\d+/)[0];
+  b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await until(() => d.querySelector("#dossier h3"));
+  assert.match(d.querySelector("#dossier").textContent, new RegExp(id));
+});
+
+test("AI navigation tools switch tabs and filters, streaming the answer", { skip }, async () => {
+  const f = JSON.parse(await readFile(path.join(PUB, "data/facilities.json"), "utf8")).find((x) => x.state === "TX");
+  const { d: d2, until: u2, ask: ask2 } = await makePage([
+    [tool("open_facility", { id: f.id, tab: "action" }), tool("set_filters", { state: "TX" })].join("\n")]);
+  ask2("Which comment periods can I use for the facility I care about in Texas, the big one");
+  await u2(() => d2.querySelector("#dossier h3"));
+  assert.equal(d2.querySelector('#dossier [data-pane="action"]').hidden, false);
+  assert.equal(d2.querySelector("#state").value, "TX");
+  await u2(() => /Opened the dossier/.test(d2.querySelector("#log").textContent));
 });

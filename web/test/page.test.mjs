@@ -43,8 +43,9 @@ async function makePage(replies) {
   };
   const render = (await readFile(path.join(PUB, "render.js"), "utf8")).replace(/^export /gm, "");
   const ratio = (await readFile(path.join(PUB, "ratio.js"), "utf8")).replace(/^import .*$/gm, "").replace(/^export /gm, "");
+  const civicView = (await readFile(path.join(PUB, "civic-view.js"), "utf8")).replace(/^import .*$/gm, "").replace(/^export /gm, "");
   const app = (await readFile(path.join(PUB, "app.js"), "utf8")).replace(/^import .*$/gm, "");
-  w.eval(render + "\n" + ratio + "\n" + app);
+  w.eval(render + "\n" + ratio + "\n" + civicView + "\n" + app);
   const until = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error("timeout waiting for UI"); };
   const ask = (text) => { w.document.querySelector("#prompt").value = text; w.document.querySelector("#form").dispatchEvent(new w.Event("submit", { cancelable: true, bubbles: true })); };
   await until(() => w.document.querySelector(".suggest button"));
@@ -118,4 +119,33 @@ test("revenue vs fines dialog opens and explains missing data", { skip }, async 
   assert.equal(d.querySelector("#fin").open, true);
   await until(() => !/Loading/.test(d.querySelector("#fin-body").textContent));
   assert.match(d.querySelector("#fin-body").textContent, /not been collected|FY\d{4}-FY\d{4}/);
+});
+
+test("Representatives and Take action tabs load civic data once and show it", { skip }, async () => {
+  const real = globalThis.fetch;
+  let upstream = 0;
+  globalThis.fetch = async (url) => {
+    upstream++;
+    const u = new URL(url), ok = (o) => new Response(JSON.stringify(o));
+    if (u.hostname === "geocoding.geo.census.gov") return ok({ result: { addressMatches: [{ geographies: { "120th Congressional Districts": [{ BASENAME: "5" }], Counties: [{ NAME: "Midland County" }] } }] } });
+    if (u.hostname === "unitedstates.github.io") return ok([{ name: { official_full: "Sen A" }, terms: [{ type: "sen", state: "MI", party: "Democrat", url: "https://a.senate.gov" }] },
+      { name: { official_full: "Rep Five" }, terms: [{ type: "rep", state: "MI", district: 5, party: "Republican", phone: "202-225-0005" }] }]);
+    if (u.hostname === "www.federalregister.gov") return ok({ results: [{ title: "Proposed consent decree", comments_close_on: "2099-01-01", html_url: "https://www.federalregister.gov/d/x", docket_ids: ["EPA-HQ-1"] }] });
+    return new Response("", { status: 404 });
+  };
+  try {
+    const { d, w, until } = await makePage([]);
+    const st = d.querySelector("#state"); st.value = "MI"; st.dispatchEvent(new w.Event("change"));
+    d.querySelector("#list li").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    assert.equal(d.querySelectorAll("#dossier [data-tab]").length, 3);
+    d.querySelector('#dossier [data-tab="reps"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    assert.equal(d.querySelector('#dossier [data-pane="overview"]').hidden, true);
+    await until(() => /Rep Five/.test(d.querySelector('#dossier [data-pane="reps"]').textContent));
+    assert.match(d.querySelector('#dossier [data-pane="reps"]').textContent, /US Senate[\s\S]*Sen A[\s\S]*US House/);
+    const before = upstream;
+    d.querySelector('#dossier [data-tab="action"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await until(() => /Proposed consent decree/.test(d.querySelector('#dossier [data-pane="action"]').textContent));
+    assert.equal(upstream, before, "second tab reuses the first lookup");
+    assert.match(d.querySelector('#dossier [data-pane="action"]').textContent, /OPENSTATES_API_KEY/);
+  } finally { globalThis.fetch = real; }
 });

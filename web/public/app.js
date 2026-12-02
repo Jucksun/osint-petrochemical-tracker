@@ -1,12 +1,13 @@
 import { esc, renderMarkdown, safeImage, safeUrl } from "./render.js";
 import { finHtml } from "./ratio.js";
+import { actionHtml, extLink, repsHtml } from "./civic-view.js";
 
 const $ = (s) => document.querySelector(s);
 const TIER_COLOR = { ex21_exact: "#33ff66", ex21_prefix: "#ffb000", token_only: "#ff5555" };
 const TIER_LABEL = { ex21_exact: "exact", ex21_prefix: "prefix", token_only: "token only" };
 const money = (n) => "$" + Math.round(n || 0).toLocaleString("en-US");
 const S = { facs: [], byId: new Map(), meta: null, fin: null, map: null, ready: false, tiers: new Set(["ex21_exact", "ex21_prefix"]),
-  state: "", q: "", sel: null, hi: [], history: [], busy: false, cmds: [], ci: -1 };
+  state: "", q: "", sel: null, tab: "overview", civic: new Map(), hi: [], history: [], busy: false, cmds: [], ci: -1 };
 
 /* ---------- data + filters ---------- (test deploy : 1) */
 const visible = () => {
@@ -86,20 +87,44 @@ function select(id, { fly = true } = {}) {
   S.sel = f.id;
   const row = (k, v) => (v == null || v === "" ? "" : `<tr><td>${k}</td><td>${v}</td></tr>`);
   const link = (u, t) => { const h = safeUrl(u); return h ? `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>` : ""; };
+  const tab = (k, t) => `<button type="button" role="tab" class="tab${S.tab === k ? " on" : ""}" data-tab="${k}" aria-selected="${S.tab === k}">${t}</button>`;
   $("#dossier").innerHTML = `<h3>${esc(f.name)}</h3><span class="badge b-${esc(f.tier)}">${esc(TIER_LABEL[f.tier] || f.tier)}</span>
+    <div class="tabs" role="tablist">${tab("overview", "Overview")}${tab("reps", "Representatives")}${tab("action", "Take action")}</div>
+    <div class="pane" data-pane="overview" ${S.tab === "overview" ? "" : "hidden"}>
     ${f.review ? '<div class="alert"><b>Needs review.</b> This link is a name match, not a confirmed ownership record.</div>' : ""}
     <table>${row("Registry ID", esc(f.id))}${row("Matched entity", esc(f.entity))}${row("Address", esc([f.street, f.city, f.state, f.zip].filter(Boolean).join(", ")))}
     ${row("Compliance", esc(f.status))}${row("Penalties", `${money(f.pen)} <span class="dim">(agency-reported)</span>`)}${row("Formal actions", f.actions)}
     ${row("Inspections", f.insp)}${row("Last inspection", esc(f.last_insp))}${row("Last penalty", esc(f.last_pen))}${row("Industry", esc(f.sic))}
     ${row("Position", f.lat == null ? "unmapped (no valid ZIP)" : f.geo === "zip" ? "approximate (ZIP centroid)" : "ECHO coordinates")}</table>
     <div class="actions"><button class="btn" data-ask="${esc(f.id)}">Ask the analyst</button>${f.lat != null ? `<button class="btn" data-aerial="${esc(f.id)}">Aerial view</button>` : ""}</div>
-    <p>${link(f.echo_url, "EPA ECHO report")} ${f.ex21_url ? " · " + link(f.ex21_url, `SEC Exhibit 21 (${f.as_of})`) : ""}</p><div id="aerial"></div>`;
+    <p>${link(f.echo_url, "EPA ECHO report")} ${f.ex21_url ? " · " + link(f.ex21_url, `SEC Exhibit 21 (${f.as_of})`) : ""}</p><div id="aerial"></div></div>
+    <div class="pane" data-pane="reps" ${S.tab === "reps" ? "" : "hidden"}></div>
+    <div class="pane" data-pane="action" ${S.tab === "action" ? "" : "hidden"}></div>`;
+  if (S.tab !== "overview") loadCivic(f);
   document.querySelectorAll("#list li").forEach((li) => li.classList.toggle("sel", li.dataset.id === f.id));
   if (fly && S.ready && f.lat != null) S.map.flyTo({ center: [f.lon, f.lat], zoom: 9, duration: 800 });
 }
 
 const aerial = (f) => { const d = 0.05, dy = d * 420 / 640;
   return `https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/export?bbox=${f.lon - d},${f.lat - dy},${f.lon + d},${f.lat + dy}&bboxSR=4326&imageSR=4326&size=640,420&format=jpg&f=image`; };
+
+/* ---------- representatives + take action ---------- */
+const civicFoot = (c) => (c.notes || []).map((n) => `<div class="note">! ${esc(n)}</div>`).join("") +
+  `<p class="dim small">Sources: ${(c.sources || []).map((s) => extLink(s.url, s.title)).join(", ")}. Checked ${esc(c.as_of || "")}.</p>`;
+
+async function loadCivic(f) {
+  const panes = () => ["reps", "action"].map((k) => document.querySelector(`#dossier [data-pane="${k}"]`));
+  const paint = (c) => { if (S.sel !== f.id) return; const [r, a] = panes(); if (!r) return;
+    if (c.error) { r.innerHTML = a.innerHTML = `<p class="err">ERR: ${esc(c.error)}</p>`; return; }
+    r.innerHTML = repsHtml(c) + civicFoot(c); a.innerHTML = actionHtml(c, f) + civicFoot(c); };
+  if (S.civic.has(f.id)) return paint(await S.civic.get(f.id));
+  panes().forEach((p) => { if (p) p.innerHTML = '<p class="thinking">LOOKING UP</p>'; });
+  const job = fetch(`/api/civic?id=${encodeURIComponent(f.id)}`, { signal: AbortSignal.timeout(45_000) })
+    .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`); return j; })
+    .catch((e) => { S.civic.delete(f.id); return { error: e?.name === "TimeoutError" ? "The lookup took too long. Try again." : e.message || "Lookup failed." }; });
+  S.civic.set(f.id, job);
+  paint(await job);
+}
 
 /* ---------- terminal ---------- */
 const log = () => $("#log");
@@ -244,7 +269,13 @@ async function boot() {
   $("#btn-fin").addEventListener("click", openFin);
   $("#fin-close").addEventListener("click", () => $("#fin").close());
   $("#dossier").addEventListener("click", (e) => {
-    const ask = e.target.closest("[data-ask]"), ae = e.target.closest("[data-aerial]");
+    const ask = e.target.closest("[data-ask]"), ae = e.target.closest("[data-aerial]"), tb = e.target.closest("[data-tab]");
+    if (tb) {
+      S.tab = tb.dataset.tab;
+      document.querySelectorAll("#dossier [data-tab]").forEach((b) => { b.classList.toggle("on", b === tb); b.setAttribute("aria-selected", b === tb); });
+      document.querySelectorAll("#dossier [data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== S.tab; });
+      if (S.tab !== "overview") loadCivic(S.byId.get(S.sel));
+    }
     if (ask) { const f = S.byId.get(ask.dataset.ask); send(`Give me a dossier on ${f.name} (RegistryID ${f.id}) and what we know about the link confidence.`); }
     if (ae) { const f = S.byId.get(ae.dataset.aerial), u = safeImage(aerial(f));
       $("#aerial").innerHTML = `<img alt="Aerial view near ${esc(f.name)}" src="${esc(u)}" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('[image failed to load]'))"><div class="dim">Around the ZIP centroid; approximate. Imagery: Esri, Maxar, Earthstar Geographics</div>`; }

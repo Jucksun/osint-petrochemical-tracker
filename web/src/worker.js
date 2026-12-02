@@ -59,7 +59,8 @@ async function chat(req, env, url, exec) {
   const options = modelOptions(env);
   let option = options.find((o) => o.id === body.model) || options[0], notice = "";
   const cache = globalThis.caches?.default;
-  const cacheable = cache && !history.length && !(screen && (screen.selected || screen.q || screen.company || screen.state));
+  // fresh: true skips the answer cache, so the evaluation run (eval/run.mjs) measures real answers and speed.
+  const cacheable = cache && body.fresh !== true && !history.length && !(screen && (screen.selected || screen.q || screen.company || screen.state));
   let key = cacheable ? await answerKey(url, chainFor(option, env), data, message) : null;
   let hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
   if (!hit && option !== options[0] && !(await take(option, ip, url.origin))) {

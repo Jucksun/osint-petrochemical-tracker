@@ -1,5 +1,6 @@
-// Cloudflare Worker: /api/chat (AI analyst), /api/export.csv, /api/health. Everything else is static.
+// Cloudflare Worker: /api/chat (AI analyst), /api/civic (representatives + comment periods), /api/export.csv, /api/health. Everything else is static.
 import { runAgent } from "./agent.js";
+import { civicFor } from "./civic.js";
 import { loadData } from "./data.js";
 import { facilitiesToCsv, filterFacilities } from "./tools.js";
 
@@ -55,13 +56,33 @@ async function csv(req, env, url) {
     "x-rows": String(list.length), "cache-control": "no-store" } });
 }
 
+// Representatives + open comment periods for one facility. Cached at the edge for 6 hours because the
+// upstream sources (Census, congress-legislators, Federal Register) are free public services.
+async function civic(req, env, url, ctx) {
+  const id = String(url.searchParams.get("id") || "").trim();
+  if (!/^\d{6,15}$/.test(id)) return json({ error: "Pass ?id=<RegistryID>." }, 400);
+  const cache = globalThis.caches?.default;
+  const key = new Request(`${url.origin}/api/civic?id=${id}`);
+  if (cache) { const hit = await cache.match(key); if (hit) return hit; }
+  if (limited("civic:" + (req.headers.get("cf-connecting-ip") || "anon"), Date.now(), 40)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  const data = await loadData(env, req.url);
+  const f = data.byId.get(id);
+  if (!f) return json({ error: "Unknown facility." }, 404);
+  const body = await civicFor(f, data.meta, env);
+  const res = json(body, 200, { "cache-control": "public, max-age=21600" });
+  if (cache) { const put = cache.put(key, res.clone()); ctx?.waitUntil ? ctx.waitUntil(put) : await put; }
+  return res;
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
       if (url.pathname === "/api/chat") return req.method === "POST" ? await chat(req, env, url) : json({ error: "Use POST." }, 405, { allow: "POST" });
+      if (url.pathname === "/api/civic") return await civic(req, env, url, ctx);
       if (url.pathname === "/api/export.csv") return await csv(req, env, url);
-      if (url.pathname === "/api/health") { const d = await loadData(env, req.url); return json({ ok: true, ...d.meta.counts, models: env.CHAT_MODELS, ai_binding: !!env.AI }); }
+      if (url.pathname === "/api/health") { const d = await loadData(env, req.url); return json({ ok: true, ...d.meta.counts, models: env.CHAT_MODELS, ai_binding: !!env.AI,
+        keys: { openstates: !!env.OPENSTATES_API_KEY, regulations_gov: !!env.REGULATIONS_GOV_API_KEY } }); }
       if (url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
     } catch (e) {
       return json({ error: "Server error.", detail: String(e?.message || e).slice(0, 300) }, 500);

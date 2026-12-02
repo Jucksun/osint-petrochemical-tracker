@@ -15,6 +15,7 @@ src/               the Worker (only /api/* runs it)
                    show_on_map, show_satellite, export_csv
   llm.js           Workers AI client with model fallback
   search.js        BM25 keyword search      verify.js  answer checks
+  civic.js         /api/civic: representatives + open comment periods per facility
 test/              28 tests (npm test)
 ```
 
@@ -46,6 +47,31 @@ pip install duckdb zipcodes
 python web/scripts/export_data.py --db notebooks/dow-edgar-echo-demo/out/dow.duckdb
 git add web/public/data && git commit -m "Refresh data" && git push
 ```
+
+## Representatives and Take action tabs
+
+Each facility dossier has three tabs. **Representatives** lists the facility's two US senators and its
+House member (district from the US Census Geocoder, members from `unitedstates/congress-legislators`),
+plus state senators and representatives when an Open States key is set. **Take action** lists federal
+public comment periods that are still open and either mention the company or name the facility's
+county (Federal Register, plus Regulations.gov when its key is set), with links to submit a comment.
+
+Both tabs call `GET /api/civic?id=<RegistryID>`, which the Worker answers live and caches for 6 hours.
+It works with no keys. Two optional keys add more:
+
+| Secret | Adds | Get one |
+|---|---|---|
+| `OPENSTATES_API_KEY` | State legislators | https://open.pluralpolicy.com/accounts/profile/ |
+| `REGULATIONS_GOV_API_KEY` | Regulations.gov dockets and direct "comment" links | https://api.data.gov/signup/ |
+
+Add them as **secrets**, never in `wrangler.toml` or the repo: Cloudflare dashboard > Workers & Pages >
+petrochemicals > Settings > **Variables and Secrets** > Add > type *Secret*. Or on the command line:
+`npx wrangler secret put OPENSTATES_API_KEY`. For `npm run dev`, put them in `web/.dev.vars` (git-ignored).
+`/api/health` shows `"keys":{"openstates":true,"regulations_gov":true}` once they are picked up.
+
+The PDF/handout export can also read static copies:
+`node web/scripts/export_civic.mjs` writes `public/data/representatives.json` and
+`public/data/comment_periods.json` (same keys from the environment, all optional).
 
 ## Change the AI model
 

@@ -20,11 +20,15 @@ binding = "AI"
 # Fast non-reasoning models go first: "thinking" models (GLM-4.7-flash, Qwen3) write hidden reasoning
 # before every reply, which was the main cause of slow answers. To use a paid model later, put
 # "ext:<model-name>" first and set LLM_API_BASE here plus the LLM_API_KEY secret (see README).
-CHAT_MODELS = "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/mistralai/mistral-small-3.1-24b-instruct,@cf/zai-org/glm-4.7-flash"
+CHAT_MODELS = "@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/meta/llama-4-scout-17b-16e-instruct,@cf/zai-org/glm-4.7-flash"
 # Optional: name of an AI Gateway to route through (adds logs + caching). Leave empty to skip.
 AI_GATEWAY = ""
 # Only needed for "ext:" models in CHAT_MODELS: an OpenAI-compatible base URL, e.g. https://api.openai.com/v1
 LLM_API_BASE = ""
+# Optional: the model picker in the terminal. Leave empty for the built-in Fast and Thorough options.
+# JSON list; the first option is the default and should have no limit. Example with a paid model later:
+# MODEL_OPTIONS = '[{"id":"fast","label":"Fast"},{"id":"thorough","label":"Thorough","models":["@cf/zai-org/glm-4.7-flash"],"daily_limit":15,"max_tokens":2500,"round_seconds":40},{"id":"pro","label":"Pro","models":["ext:gpt-4.1-mini"],"daily_limit":5,"site_daily_limit":200}]'
+MODEL_OPTIONS = ""
 
 # PR/branch builds run `cd web && npx wrangler preview`, which needs this block. Previews don't
 # inherit production bindings or vars, so the ones the Worker reads are repeated here. No routes:
@@ -35,6 +39,7 @@ LLM_API_BASE = ""
 binding = "AI"
 
 [previews.vars]
-CHAT_MODELS = "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/mistralai/mistral-small-3.1-24b-instruct,@cf/zai-org/glm-4.7-flash"
+CHAT_MODELS = "@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/meta/llama-4-scout-17b-16e-instruct,@cf/zai-org/glm-4.7-flash"
 AI_GATEWAY = ""
 LLM_API_BASE = ""
+MODEL_OPTIONS = ""

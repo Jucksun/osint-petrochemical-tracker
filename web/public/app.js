@@ -280,7 +280,7 @@ async function send(text) {
   let live = null, liveText = "";
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message: text, history: S.history.slice(-6), screen: screen(), stream: true }), signal: AbortSignal.timeout(90_000) })
+      body: JSON.stringify({ message: text, history: S.history.slice(-6), screen: screen(), stream: true, model: $("#model-pick").value || undefined }), signal: AbortSignal.timeout(90_000) })
       .catch((e) => { throw new Error(e?.name === "TimeoutError" ? "The analyst took too long to answer. Try again or ask a narrower question." : "Could not reach the analyst. Check your connection."); });
     let j;
     if (!r.ok || !/ndjson/.test(r.headers.get("content-type") || "")) {
@@ -300,8 +300,9 @@ async function send(text) {
     const m = addMsg("bot", `ANALYST <span class="dim">(${((Date.now() - t0) / 1000).toFixed(1)}s${j.cached ? ", cached" : ""}${j.tools?.length ? ", tools: " + esc([...new Set(j.tools)].join(", ")) : ""})</span>`, "");
     const body = m.querySelector(".t");
     body.innerHTML = renderMarkdown(j.answer || "", { sources: j.sources || [] });
-    body.appendChild(attachments(j.actions, j.sources, j.warnings));
+    body.appendChild(attachments(j.actions, j.sources, [...(j.notice ? [j.notice] : []), ...(j.warnings || [])]));
     runActions(j.actions);
+    if ((S.models || []).some((o) => o.id === j.option && o.daily_limit)) loadModels(); // refresh "left today" counts
     S.history.push({ role: "user", content: text }, { role: "assistant", content: (j.answer || "").slice(0, 1200) });
     scroll();
   } catch (e) {
@@ -310,6 +311,22 @@ async function send(text) {
   } finally {
     S.busy = false; $("#send").disabled = false; $("#prompt").focus();
   }
+}
+
+/* ---------- model picker ---------- */
+const MODEL_KEY = "petrochem.model";
+const savedModel = () => { try { return localStorage.getItem(MODEL_KEY) || ""; } catch { return ""; } };
+function showModelName(o) { const m = o && o.models && o.models[0]; if (m) $("#model").textContent = "MODEL: " + m.split("/").pop().toUpperCase(); }
+function loadModels() {
+  fetch("/api/models").then((r) => r.json()).then(({ options }) => {
+    if (!Array.isArray(options) || !options.length) return;
+    S.models = options;
+    const pick = $("#model-pick");
+    pick.innerHTML = options.map((o) => `<option value="${esc(o.id)}" title="${esc(o.note)}">${esc(o.label)}${o.remaining != null ? ` (${o.remaining} left today)` : ""}</option>`).join("");
+    if (options.some((o) => o.id === savedModel())) pick.value = savedModel();
+    pick.classList.toggle("hidden", options.length < 2);
+    if ($("#model").textContent === "MODEL: --") showModelName(options.find((o) => o.id === pick.value));
+  }).catch(() => {});
 }
 
 /* ---------- csv ---------- */
@@ -345,12 +362,11 @@ async function boot() {
   }
   $("#state").innerHTML += [...new Set(S.facs.map((f) => f.state).filter(Boolean))].sort().map((s) => `<option>${esc(s)}</option>`).join("");
   drawTiers(); refresh(); initMap();
-  // Show the primary model right away instead of "--" until the first answer.
-  fetch("/api/health").then((r) => r.json()).then((h) => {
-    const first = String(h.models || "").split(",")[0].trim();
-    if (first && $("#model").textContent === "MODEL: --") $("#model").textContent = "MODEL: " + first.split("/").pop().toUpperCase();
-  }).catch(() => {});
+  loadModels();
 
+  $("#model-pick").addEventListener("change", (e) => { try { localStorage.setItem(MODEL_KEY, e.target.value); } catch { /* private mode */ }
+    const o = (S.models || []).find((x) => x.id === e.target.value); showModelName(o);
+    if (o) addMsg("bot", "SYSTEM", renderMarkdown(`Model: **${o.label}**. ${o.note}${o.daily_limit ? ` Limit: ${o.daily_limit} questions a day per visitor.` : ""}`)); });
   $("#tiers").addEventListener("change", (e) => { const t = e.target.dataset.tier; if (!t) return; e.target.checked ? S.tiers.add(t) : S.tiers.delete(t); refresh(); });
   $("#state").addEventListener("change", (e) => { S.state = e.target.value; refresh(); });
   $("#company").addEventListener("change", (e) => { S.company = e.target.value; refresh(); });

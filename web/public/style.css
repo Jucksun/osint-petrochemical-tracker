@@ -70,6 +70,7 @@ figure.shot figcaption{font-size:11px;padding:4px 6px;color:#9fe}
 #prompt{flex:1;min-width:0;background:#000;color:var(--g);border:0;outline:0;font:14px var(--mono);caret-color:var(--g)}
 #send{font-family:var(--mono)}
 #send:disabled{opacity:.5}
+#model-pick{background:#000;color:var(--g);border:1px solid #135a13;font:12px var(--mono);padding:2px;max-width:11em}
 .filters{display:flex;flex-direction:column;gap:6px}
 .filters .row{display:flex;gap:6px}
 .filters select,.filters input{font:12px var(--ui);padding:2px 4px;border:2px solid;border-color:var(--dk) var(--hi) var(--hi) var(--dk);background:#fff;min-width:0}

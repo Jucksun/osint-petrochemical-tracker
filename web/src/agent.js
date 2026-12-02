@@ -2,13 +2,13 @@
 // Tool calls use a plain-text protocol (<tool>{...}</tool>) instead of model-specific function
 // calling, so changing models in wrangler.toml never breaks it.
 import { chat } from "./llm.js";
-import { NAV_TOOLS, runTool, toolDocs } from "./tools.js";
+import { NAV_TOOLS, runTool, TOOLS, toolDocs } from "./tools.js";
 import { checkAnswer, NO_ANSWER } from "./verify.js";
 
 const MAX_ROUNDS = 4;
 const MAX_CALLS = 4;
 // Whole-question time budget. The browser gives up at 90s, so finish well before that.
-const TIME_BUDGET_MS = 60_000;
+const TIME_BUDGET_MS = 75_000;
 
 export function systemPrompt(meta) {
   const t = meta.tiers || {};
@@ -26,24 +26,106 @@ RULES:
 5. Be concise and plain, like a terminal. Markdown allowed: **bold**, "- " lists, [text](https://...) links, and images ![alt](url). Only use URLs that appeared in tool results. Never invent URLs.
 TOOLS: To use tools, reply with ONLY lines of the form
 <tool>{"name":"TOOL_NAME","args":{...}}</tool>
-(up to ${MAX_CALLS} per reply, nothing else in that reply). Put every lookup you need in ONE reply: they run in parallel, and each extra reply makes the visitor wait. You will receive the results. When you have enough, reply with the final answer and NO <tool> tags.
+(up to ${MAX_CALLS} per reply, nothing else in that reply: no explanation before or after). Example of a correct reply:
+<tool>{"name":"find_facilities","args":{"state":"TX","sort_by":"penalties","limit":5}}</tool>
+<tool>{"name":"aggregate","args":{"group_by":"tier"}}</tool>
+ Put every lookup you need in ONE reply: they run in parallel, and each extra reply makes the visitor wait. You will receive the results. When you have enough, reply with the final answer and NO <tool> tags.
 ${toolDocs()}
 NAVIGATION: you can drive the whole page. open_facility (with tab "reps" or "action"), set_filters, open_panel, make_pdf, show_on_map, show_satellite and export_csv change what the visitor sees. When the visitor only asks to go somewhere or see something, call just those tools; the page updates and no further answer is needed. "This facility" or "it" means the one in SCREEN below.
 Map highlights, images, file downloads, buttons and tab switches appear in the UI automatically when you call the matching tool; mention them briefly (for example: "Highlighted on the map.").`;
 }
 
-export function parseToolCalls(text) {
+const TOOL_NAMES = () => Object.keys(TOOLS);
+const META_KEYS = new Set(["name", "tool", "function", "type", "args", "arguments", "parameters", "input"]);
+
+function scalar(v) {
+  const s = String(v).trim().replace(/^["']|["']$/g, "").trim();
+  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
+  if (/^(true|false)$/i.test(s)) return s.toLowerCase() === "true";
+  if (/^\[.*\]$/.test(s)) return s.slice(1, -1).split(",").map((x) => scalar(x)).filter((x) => x !== "");
+  return s;
+}
+
+// Last-resort reading of a broken call such as {"name:aggregate", "args:{group_by:facility", "limit":15}}
+// (what Llama 4 Scout wrote on the live site): find a known tool name, then every key:value pair.
+export function repairCall(body, names = TOOL_NAMES()) {
+  const nm = body.match(/["']?(?:name|tool|function)["']?\s*[:=]\s*["']?([a-z_]+)/i);
+  const name = nm && names.includes(nm[1]) ? nm[1] : names.find((n) => new RegExp(`["'\\s{(]${n}["'\\s,)}]`).test(` ${body} `));
+  if (!name) return null;
+  const args = {};
+  for (const m of body.matchAll(/["']?([A-Za-z_]+)["']?\s*[:=]\s*(\[[^\]]*\]|"[^"]*"|'[^']*'|[^,{}"'\]\s][^,{}"'\]]*)/g)) {
+    const k = m[1];
+    if (META_KEYS.has(k.toLowerCase())) continue;
+    const v = scalar(m[2]);
+    if (v !== "" && !(k in args)) args[k] = v;
+  }
+  return { name, args };
+}
+
+function fromObject(j, names) {
+  if (!j || typeof j !== "object") return null;
+  const fn = j.function && typeof j.function === "object" ? j.function : j;
+  const name = fn.name || j.tool || j.name;
+  if (!name || (names && !names.includes(String(name)))) return null;
+  let args = fn.args ?? fn.arguments ?? fn.parameters ?? j.args ?? j.arguments ?? j.parameters ?? {};
+  if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = repairCall(`name:${name},${args}`, [String(name)])?.args || {}; } }
+  return { name: String(name), args: args && typeof args === "object" ? args : {} };
+}
+
+// Every {...} span in the text, balancing braces (quotes are ignored on purpose: broken calls have broken quotes).
+function braceSpans(text) {
+  const out = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "{") continue;
+    let depth = 0, j = i;
+    for (; j < text.length; j++) { if (text[j] === "{") depth++; else if (text[j] === "}" && --depth === 0) break; }
+    out.push(text.slice(i, Math.min(j + 1, text.length)));
+    i = j;
+  }
+  return out;
+}
+
+/**
+ * Tool calls in a model reply. Accepts, in order: <tool>{json}</tool> (the protocol), bare JSON objects
+ * naming a known tool (with or without "type":"function"), broken JSON that still names a known tool,
+ * and tool_name(key=value) calls. Only tools that exist are accepted outside <tool> tags.
+ */
+export function parseToolCalls(text, names = TOOL_NAMES()) {
   const calls = [];
-  for (const m of text.matchAll(/<tool>([\s\S]*?)<\/tool>/gi)) {
+  const tagged = [...String(text).matchAll(/<tool>([\s\S]*?)(?:<\/tool>|$)/gi)];
+  for (const m of tagged) {
     const body = m[1].replace(/^\s*```(?:json)?|```\s*$/g, "").trim();
-    try {
-      const j = JSON.parse(body);
-      const name = j.name || j.tool;
-      if (name) calls.push({ name: String(name), args: j.args || j.arguments || j.parameters || {} });
-    } catch { /* ignore malformed call */ }
+    let c = null;
+    try { c = fromObject(JSON.parse(body)); } catch { c = repairCall(body, names); }
+    if (c) calls.push(c);
+  }
+  if (!tagged.length) {
+    const plain = String(text).replace(/```(?:json)?/g, "");
+    for (const span of braceSpans(plain)) {
+      if (!names.some((n) => span.includes(n))) continue;
+      let c = null;
+      try { const j = JSON.parse(span); c = Array.isArray(j) ? null : fromObject(j, names); } catch { c = repairCall(span, names); }
+      if (c && names.includes(c.name)) calls.push(c);
+    }
+    if (!calls.length) {
+      for (const m of plain.matchAll(new RegExp(`\\b(${names.join("|")})\\s*\\(([^()]*)\\)`, "g"))) calls.push({ name: m[1], args: repairCall(`name:${m[1]},${m[2]}`, [m[1]])?.args || {} });
+    }
   }
   return calls.slice(0, MAX_CALLS);
 }
+
+// A reply that tried to call a tool but in a form we could not read, or that states facts without any lookup.
+export function needsRetry(text, names = TOOL_NAMES()) {
+  const t = String(text);
+  if (/<tool|\{\s*"?(name|tool|type)"?\s*:/i.test(t)) return true;
+  if (names.some((n) => new RegExp(`\\b${n}\\b`).test(t))) return true;
+  const plain = t.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  return plain.length > 80 && /\d/.test(plain) && plain.replace(/\.$/, "") !== NO_ANSWER.replace(/\.$/, "");
+}
+
+const NUDGE = `Your last reply did not use the tool format, so nothing ran. Reply again with ONLY tool lines, exactly like:
+<tool>{"name":"find_facilities","args":{"sort_by":"penalties","limit":10}}</tool>
+Valid tool names: ${"${names}"}. If no tool can help, reply exactly: ${NO_ANSWER}`;
 
 const strip = (t) => t.replace(/<\/?tool>/gi, "").replace(/^\s*TOOL RESULTS:?/i, "").trim();
 
@@ -70,10 +152,13 @@ export function answerStreamer(emit) {
       raw += piece;
       if (toolMode) return;
       const visible = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<think>[\s\S]*$/i, "").replace(/^\s+/, "");
-      if (/<tool>/i.test(visible) || /^TOOL RESULTS/i.test(visible)) { toolMode = true; if (sent) emit({ type: "reset" }); sent = 0; return; }
-      // Keep back a trailing "<", "<to", "<tool" or "<thi..." that could still become a tag.
-      const lt = visible.lastIndexOf("<");
-      const safe = lt >= 0 && /^<\/?[a-z]*$/i.test(visible.slice(lt)) ? visible.slice(0, lt) : visible;
+      if (/<tool>/i.test(visible) || /^TOOL RESULTS/i.test(visible) || /\{\s*"?(name|tool|type|function)"?\s*:/i.test(visible)) { toolMode = true; if (sent) emit({ type: "reset" }); sent = 0; return; }
+      // Keep back a trailing "<", "<to", "<tool" or "<thi..." that could still become a tag, and an open "{".
+      let safe = visible;
+      const lt = safe.lastIndexOf("<");
+      if (lt >= 0 && /^<\/?[a-z]*$/i.test(safe.slice(lt))) safe = safe.slice(0, lt);
+      const br = safe.lastIndexOf("{");
+      if (br >= 0 && !safe.slice(br).includes("}")) safe = safe.slice(0, br);
       if (safe.length > sent) { emit({ type: "delta", text: safe.slice(sent) }); sent = safe.length; }
     },
     get streamed() { return sent > 0; },
@@ -85,11 +170,12 @@ export function answerStreamer(emit) {
  *   {type:"status", text}  {type:"delta", text}  {type:"reset"}
  * Returns the final result either way.
  */
-export async function runAgent(env, data, history, userMessage, { emit = () => {}, civic, screen } = {}) {
+export async function runAgent(env, data, history, userMessage, { emit = () => {}, civic, screen, models, maxTokens = 800, roundMs = 25_000 } = {}) {
   const ctx = { sources: [], actions: [], toolsUsed: [], corpus: [], civic };
   const scr = screenLine(screen, data);
   const messages = [{ role: "system", content: systemPrompt(data.meta) + (scr ? "\n" + scr : "") }, ...history, { role: "user", content: userMessage }];
-  let answer = "", model = "";
+  let answer = "", model = "", retries = 0;
+  const exclude = new Set();
   const started = Date.now();
   for (let round = 0; round <= MAX_ROUNDS; round++) {
     const left = TIME_BUDGET_MS - (Date.now() - started);
@@ -98,9 +184,20 @@ export async function runAgent(env, data, history, userMessage, { emit = () => {
     if (last) messages.push({ role: "user", content: "Tool budget used. Give the final answer now using only the results above. Do not call tools." });
     emit({ type: "status", text: round === 0 ? "thinking" : "writing the answer" });
     const streamer = answerStreamer(emit);
-    const res = await chat(env, messages, { timeoutMs: Math.min(25_000, left), maxTokens: 800, onText: (t) => streamer.push(t) });
+    const res = await chat(env, messages, { timeoutMs: Math.min(roundMs, left), maxTokens, onText: (t) => streamer.push(t), models, exclude });
     model = res.model;
     const calls = last ? [] : parseToolCalls(res.text);
+    // Nothing looked up yet and the reply either fumbled a tool call or states facts from memory:
+    // ask once more in the exact format, then hand the question to the next model in the chain.
+    if (!last && !calls.length && !ctx.toolsUsed.length && retries < 2 && needsRetry(res.text)) {
+      if (streamer.streamed) emit({ type: "reset" });
+      retries++;
+      if (retries === 1) messages.push({ role: "assistant", content: res.text.slice(0, 1500) }, { role: "user", content: NUDGE.replace("${names}", TOOL_NAMES().join(", ")) });
+      else exclude.add(res.model);
+      emit({ type: "status", text: retries === 1 ? "retrying the lookup" : "trying another model" });
+      round--;
+      continue;
+    }
     if (last && /<tool>/i.test(res.text)) { if (streamer.streamed) emit({ type: "reset" }); answer = "I ran out of lookup steps before finishing. Try a narrower question."; break; }
     if (!calls.length) { answer = strip(res.text); break; }
     messages.push({ role: "assistant", content: res.text });

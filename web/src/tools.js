@@ -89,7 +89,9 @@ export const TOOLS = {
   },
   aggregate: {
     doc: 'aggregate {group_by:company|state|tier|entity|status|city, company?, state?, tier?, name?, status?, limit?:<=15} -> facility counts, penalties and formal actions per group',
-    run(a, data) {
+    run(a, data, ctx) {
+      // Models often ask to "group by facility": that is a ranked facility list.
+      if (/^(facility|facilities|name|id|registry|site|plant)/i.test(String(a.group_by || ""))) return TOOLS.find_facilities.run(a, data, ctx);
       const key = { company: "company", state: "state", tier: "tier", entity: "entity", status: "status", city: "city" }[a.group_by] || "state";
       const groups = new Map();
       for (const f of filterFacilities(data, { ...a, sort_by: "name" })) {

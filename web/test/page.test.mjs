@@ -22,6 +22,7 @@ const tool = (name, args) => `<tool>${JSON.stringify({ name, args })}</tool>`;
 async function makePage(replies) {
   resetCache();
   const calls = { filter: [], fly: 0, bounds: 0, data: 0 };
+  const sent = [];
   const ai = { run: async () => { const r = replies.shift(); if (r instanceof Error) throw r; return { response: r }; } };
   const env = { ASSETS, AI: ai, CHAT_MODELS: "@cf/test/model-a" };
   const html = (await readFile(path.join(PUB, "index.html"), "utf8")).replace(/<script[\s\S]*?<\/script>/g, "");
@@ -38,6 +39,7 @@ async function makePage(replies) {
     LngLatBounds: class { extend() {} } };
   w.fetch = async (url, opts) => {
     const u = new URL(url, "https://petrochemicals.jacksonsobservatory.com/");
+    if (u.pathname === "/api/chat") sent.push(opts.body);
     if (u.pathname.startsWith("/api/")) return worker.fetch(new Request(u, { ...opts, headers: { ...(opts?.headers || {}), "cf-connecting-ip": "p" + Math.random() } }), env);
     return new Response(await readFile(path.join(PUB, u.pathname)));
   };
@@ -52,23 +54,39 @@ async function makePage(replies) {
   const until = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error("timeout waiting for UI"); };
   const ask = (text) => { w.document.querySelector("#prompt").value = text; w.document.querySelector("#form").dispatchEvent(new w.Event("submit", { cancelable: true, bubbles: true })); };
   await until(() => w.document.querySelector(".suggest button"));
-  return { w, d: w.document, calls, until, ask };
+  return { w, d: w.document, calls, until, ask, sent };
 }
 
 test("page boots: filters, list, tiers, suggestions", { skip }, async () => {
   const { d } = await makePage([]);
-  assert.match(d.querySelector("#count").textContent, /^146 shown/);
-  assert.equal(d.querySelectorAll("#tiers input").length, 3);
+  // Counts come from the data so a data refresh does not break the test.
+  const meta = JSON.parse(await readFile(path.join(PUB, "data/meta.json"), "utf8"));
+  const notToken = Object.entries(meta.tiers).filter(([k]) => k !== "token_only").reduce((n, [, v]) => n + v.facilities, 0);
+  assert.match(d.querySelector("#count").textContent, new RegExp(`^${notToken} shown`));
+  assert.equal(d.querySelectorAll("#tiers input").length, meta.tiers.ghgrp_parent ? 4 : 3);
   assert.ok(d.querySelectorAll("#list li").length > 50);
   assert.ok(d.querySelector("#state").options.length > 5);
   assert.match(d.querySelector("#asof").textContent, /Exhibit 21 as of/);
+});
+
+test("model picker lists the options with what is left today and sends the choice", { skip }, async () => {
+  const { d, w, until, ask, sent } = await makePage(["The records do not say."]);
+  await until(() => d.querySelectorAll("#model-pick option").length === 2);
+  assert.equal(d.querySelector("#model-pick").classList.contains("hidden"), false);
+  assert.match(d.querySelector("#model-pick").textContent, /Thorough \(15 left today\)/);
+  const pick = d.querySelector("#model-pick"); pick.value = "thorough"; pick.dispatchEvent(new w.Event("change"));
+  await until(() => /Model: Thorough/.test(d.querySelector("#log").textContent));
+  ask("Which plants are worst?");
+  await until(() => sent.length);
+  assert.equal(JSON.parse(sent[0]).model, "thorough");
 });
 
 test("tier toggle, state filter and search update the list; selecting shows the dossier", { skip }, async () => {
   const { d, w } = await makePage([]);
   const tok = d.querySelector('input[data-tier="token_only"]');
   tok.checked = true; tok.dispatchEvent(new w.Event("change", { bubbles: true }));
-  assert.match(d.querySelector("#count").textContent, /^292 shown/);
+  const total = JSON.parse(await readFile(path.join(PUB, "data/meta.json"), "utf8")).counts.facilities;
+  assert.match(d.querySelector("#count").textContent, new RegExp(`^${total} shown`));
   const st = d.querySelector("#state"); st.value = "MI"; st.dispatchEvent(new w.Event("change"));
   assert.match(d.querySelector("#count").textContent, /^\d+ shown/);
   d.querySelector("#list li").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));

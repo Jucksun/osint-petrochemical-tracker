@@ -7,6 +7,7 @@ highlight the map, show aerial images, link records and create CSV files.
 ```
 public/            static site + data (served by Cloudflare, no server)
   index.html app.js style.css render.js
+  print.html print.js print.css report.js   per-facility PDF export (flyer or data breakdown)
   data/*.json      exported from DuckDB by scripts/export_data.py
 src/               the Worker (only /api/* runs it)
   worker.js        routes, validation, rate limit, same-origin check
@@ -16,8 +17,31 @@ src/               the Worker (only /api/* runs it)
   llm.js           Workers AI client with model fallback
   search.js        BM25 keyword search      verify.js  answer checks
   civic.js         /api/civic: representatives + open comment periods per facility
-test/              28 tests (npm test)
+test/              npm test
 ```
+
+## PDF export (flyer / data breakdown)
+
+Every facility dossier has **PDF: Flyer / handout** and **Data breakdown** buttons. They open
+`/print.html?id=<RegistryID>&style=flyer|data` (add `&auto=1` to open the print dialog at once); the
+visitor picks **Save as PDF** in the print dialog. No PDF library or server work: `report.js` builds
+the page and `print.css` lays it out for US Letter.
+
+- **Flyer**: one page, plain language, big numbers, link-confidence caveat, aerial photo, a
+  "Take action" box (elected officials and open comment periods) and short source addresses.
+- **Data breakdown**: every field, corporate link provenance, family totals per tier (never summed),
+  revenue-to-fines table, officials and all comment periods (closed ones greyed), full source URLs.
+
+Optional data appears when present and its section hides when absent:
+
+| File (in `public/data/`) | Shape | Also accepted |
+|---|---|---|
+| `representatives.json` | `{ "<RegistryID>": [{ name, chamber: senate\|house\|state_upper\|state_lower, party, state, district, phone, url, contact_url }] }` | `reps` on the facility; live `/api/civic?id=` |
+| `comment_periods.json` | `{ "<RegistryID>": [{ title, agency, docket_id, opens, closes: YYYY-MM-DD, status, url, comment_url }] }` | `comment_periods` on the facility; live `/api/civic?id=` |
+| `financials.json` | `{ "<company, e.g. Dow>": { revenue_usd, fiscal_year, source_url, source_title, window: { from_fy, to_fy, years, revenue_usd } } }` | `meta.financials` |
+
+The company is `facility.company` when set, otherwise `meta.company`. Ratios use `window.revenue_usd`
+(the multi-year total that matches the ~5-year span of ECHO penalties) when present, else the latest year.
 
 ## Deploy (no command line needed)
 

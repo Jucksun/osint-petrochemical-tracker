@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facility report | PETROCHEM.EXE</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/print.css">
+</head>
+<body>
+<nav class="toolbar no-print" aria-label="Report options">
+  <a href="/">&larr; Back to map</a>
+  <span class="grow"></span>
+  <label>Style
+    <select id="style">
+      <option value="flyer">Flyer / handout</option>
+      <option value="data">Data breakdown</option>
+    </select>
+  </label>
+  <button type="button" id="btn-print">Save as PDF / Print</button>
+</nav>
+<p class="hint no-print">In the print dialog choose <b>Save as PDF</b> as the destination. Turn on "Background graphics" for colors.</p>
+<main id="report"><p class="loading">Loading facility data...</p></main>
+<script type="module" src="/print.js"></script>
+</body>
+</html>

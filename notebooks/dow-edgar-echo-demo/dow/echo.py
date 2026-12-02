@@ -12,19 +12,46 @@ NUMERIC = ["FacLat", "FacLong", "FacTotalPenalties", "FacInspectionCount",
            "FacFormalActionCount", "FacQtrsWithNC"]
 
 
+PAUSE = 2.0          # seconds between ECHO calls; ECHO answers 429 when called quickly
+RETRIES = 6          # waits 15, 30, 60, 120, 240 s (or what Retry-After asks) before giving up
+TIMEOUT = 180
+
+
+def get_json(url: str, params: dict | None = None, retries: int = RETRIES, sleep=time.sleep) -> dict:
+    """GET with polite pacing and exponential backoff on 429, 5xx and timeouts."""
+    wait = 15.0
+    for attempt in range(retries):
+        sleep(PAUSE)
+        try:
+            r = requests.get(url, params=params, timeout=TIMEOUT)
+        except (requests.Timeout, requests.ConnectionError) as e:
+            err = e
+        else:
+            if r.status_code < 400:
+                return r.json()
+            err = requests.HTTPError(f"{r.status_code} {r.reason} for {r.url}", response=r)
+            if r.status_code != 429 and r.status_code < 500:
+                raise err
+            ra = r.headers.get("Retry-After", "")
+            if ra.isdigit():
+                wait = max(wait, float(ra))
+        if attempt == retries - 1:
+            raise err
+        print(f"  {err}; retrying in {wait:.0f}s")
+        sleep(wait)
+        wait *= 2
+    raise RuntimeError("unreachable")
+
+
 def _rows(params: dict, limit: int) -> list[dict]:
-    r = requests.get(f"{BASE}.get_facilities", params=params, timeout=60)
-    r.raise_for_status()
-    res = r.json()["Results"]
+    res = get_json(f"{BASE}.get_facilities", params)["Results"]
     if "Error" in res:
         raise RuntimeError(res["Error"].get("ErrorMessage", "ECHO error"))
     qid, total = res["QueryID"], int(res.get("QueryRows", 0))
     rows, page = [], 1
     while len(rows) < min(total, limit):
-        r = requests.get(f"{BASE}.get_qid",
-                         params={"qid": qid, "pageno": page, "output": "JSON"}, timeout=60)
-        r.raise_for_status()
-        facs = r.json()["Results"].get("Facilities", [])
+        facs = get_json(f"{BASE}.get_qid",
+                        {"qid": qid, "pageno": page, "output": "JSON"})["Results"].get("Facilities", [])
         if not facs:
             break
         rows += facs
@@ -85,7 +112,7 @@ def collect(queries: list[str], active_only=True, naics_queries: list[str] = (),
     missing or stale.
     """
     jobs = [(q, None) for q in queries] + [(q, naics) for q in naics_queries if q not in queries]
-    frames, fetched = [], 0
+    frames, fetched, failed = [], 0, 0
     for q, ncs in jobs:
         key = (q, active_only, ncs, limit)
         df = cache.get(*key) if cache else None
@@ -94,13 +121,16 @@ def collect(queries: list[str], active_only=True, naics_queries: list[str] = (),
                 df = search_name(q, active_only, limit, ncs)
             except Exception as e:  # one bad query should not sink the run
                 print(f"ECHO query {q!r} failed: {e}")
+                failed += 1
                 continue
             fetched += 1
             if cache:
                 cache.put(df, *key)
-            time.sleep(0.3)
         frames.append(df)
-    print(f"ECHO: {len(jobs)} searches, {fetched} fetched, {len(jobs) - fetched} from cache or failed.")
+    print(f"ECHO: {len(jobs)} searches: {fetched} fetched, {len(jobs) - fetched - failed} from cache, "
+          f"{failed} failed.")
+    if jobs and failed == len(jobs):
+        raise RuntimeError("every ECHO search failed (EPA may be rate-limiting or down); nothing saved")
     frames = [f for f in frames if not f.empty]
     if not frames:
         return pd.DataFrame()
@@ -136,7 +166,6 @@ def lookup_ids(registry_ids: list[str], cache: Cache | None = None, active_only=
                 break
             if cache:
                 cache.put(df, *key)
-            time.sleep(0.3)
         frames.append(df)
     frames = [f for f in frames if not f.empty]
     if not frames:

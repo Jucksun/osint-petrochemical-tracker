@@ -10,7 +10,6 @@ and the only link for private or foreign-owned families.
 Data: Envirofacts REST API, table ghg.pub_dim_facility (one row per facility per reporting year).
 """
 import re
-import time
 
 import pandas as pd
 import requests
@@ -22,23 +21,48 @@ COLUMNS = ["facility_id", "frs_id", "facility_name", "parent_company", "year", "
 _SHARE = re.compile(r"\(([\d.]+)\s*%\)")
 
 
+# Envirofacts has two URL styles. The current one uses camelCase operators and a bare row range
+# (.../contains/EXXON/1:5000/JSON); the legacy one uses CONTAINING and rows/0:4999. The legacy form
+# answered HTTP 500 on the first live run, so the current form is tried first and the one that
+# works is remembered for the rest of the run.
+URL_STYLES = [
+    "{base}/{table}/parent_company/contains/{value}/{first}:{last}/JSON",
+    "{base}/{table}/parent_company/CONTAINING/{value}/rows/{first0}:{last0}/JSON",
+    "{base}/{table}/parent_company/contains/{value}/JSON",
+]
+_style: list[int] = []  # index of the style that worked, once known
+
+
+def _url(style: str, pattern: str, start: int, page: int) -> str:
+    return style.format(base=ENVIROFACTS, table=TABLE, value=requests.utils.quote(pattern),
+                        first=start + 1, last=start + page, first0=start, last0=start + page - 1)
+
+
 def fetch_parent(pattern: str, page: int = 5000) -> pd.DataFrame:
-    """All GHGRP facility-years whose parent_company contains `pattern` (server-side, any case)."""
-    rows, start = [], 0
-    while True:
-        url = f"{ENVIROFACTS}/{TABLE}/parent_company/CONTAINING/{requests.utils.quote(pattern)}" \
-              f"/rows/{start}:{start + page - 1}/JSON"
-        r = requests.get(url, timeout=120)
-        r.raise_for_status()
-        batch = r.json()
-        rows += batch
-        if len(batch) < page:
-            break
-        start += page
-        time.sleep(0.3)
-    df = pd.DataFrame(rows)
-    df.columns = [c.lower() for c in df.columns]
-    return df
+    """All GHGRP facility-years whose parent_company contains `pattern` (server-side)."""
+    from .echo import get_json  # same polite pacing and retries as ECHO
+    styles = _style or list(range(len(URL_STYLES)))
+    last_err = None
+    for i in styles:
+        rows, start = [], 0
+        try:
+            while True:
+                batch = get_json(_url(URL_STYLES[i], pattern, start, page), retries=3)
+                if not isinstance(batch, list):
+                    raise RuntimeError(f"unexpected answer: {str(batch)[:200]}")
+                rows += batch
+                if len(batch) < page or "{first" not in URL_STYLES[i]:
+                    break
+                start += page
+        except Exception as e:
+            last_err = e
+            print(f"  GHGRP URL style {i + 1} failed for {pattern!r}: {e}")
+            continue
+        _style[:] = [i]
+        df = pd.DataFrame(rows)
+        df.columns = [c.lower() for c in df.columns]
+        return df
+    raise RuntimeError(f"every GHGRP URL style failed; last error: {last_err}")
 
 
 def parent_share(parent_company: str, pattern: str) -> tuple[str, float | None] | None:

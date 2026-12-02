@@ -6,7 +6,7 @@
 // Optional data slots in when present and hides when absent:
 //   reps      [{ name, chamber, party, state, district, phone, url, contact_url }]
 //   comments  [{ title, agency, docket_id, opens, closes, status, url, comment_url }]
-//   fin       { revenue_usd, fiscal_year, source_url, source_title }
+//   fin       { revenue_usd, fiscal_year, source_url, source_title, window?: { from_fy, to_fy, years, revenue_usd } }
 import { esc, safeUrl } from "./render.js";
 
 export const STYLES = ["flyer", "data"];
@@ -30,16 +30,25 @@ export function gather(f, meta = {}, side = {}) {
   const reps = list(f.reps).length ? list(f.reps) : list(side.reps?.[f.id]);
   const comments = list(f.comment_periods).length ? list(f.comment_periods) : list(side.comments?.[f.id]);
   const finSrc = side.fin?.[company] || meta.financials || null;
-  const fin = finSrc && Number(finSrc.revenue_usd) > 0 ? finSrc : null;
+  const fin = finSrc && Number(finSrc.revenue_usd) > 0 ? finSrc : null; // window-only data still needs a latest year
   return { company, reps, comments, fin };
 }
 
-/** Penalties compared with annual revenue. Returns null when either side is missing. */
+/** The revenue to compare penalties with. ECHO penalties cover about five years, so a multi-year
+ *  revenue window (fin.window) is the matching denominator when present; else the latest year. */
+export function denominator(fin) {
+  const w = fin?.window, wy = Number(w?.years), wr = Number(w?.revenue_usd);
+  if (wr > 0 && wy > 0) return { usd: wr, years: wy, label: w.from_fy && w.to_fy ? `FY ${w.from_fy}-${w.to_fy}` : `${wy} fiscal years` };
+  const r = Number(fin?.revenue_usd);
+  return r > 0 ? { usd: r, years: 1, label: fin.fiscal_year ? `FY ${fin.fiscal_year}` : "latest fiscal year" } : null;
+}
+
+/** Penalties compared with revenue. Returns null when either side is missing. */
 export function revenueRatio(penalties, fin) {
-  const rev = Number(fin?.revenue_usd), pen = Number(penalties);
-  if (!(rev > 0) || !(pen >= 0)) return null;
-  const share = pen / rev;
-  return { share, perDollar: pen > 0 ? rev / pen : null, seconds: share * YEAR_SECONDS };
+  const d = denominator(fin), pen = Number(penalties);
+  if (!d || !(pen >= 0)) return null;
+  const share = pen / d.usd;
+  return { share, perDollar: pen > 0 ? d.usd / pen : null, seconds: share * d.years * YEAR_SECONDS, ...d };
 }
 
 /** "47 seconds", "3.2 minutes", "5.1 hours", "2.4 days". */
@@ -104,8 +113,8 @@ function flyer(f, meta, x, ctx) {
     <span class="tier t-${esc(f.tier)}">${esc(TIER_LABEL[f.tier] || f.tier)}</span> ${esc(TIER_PLAIN[f.tier] || "")}</section>
   <section class="stats">${stats.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <p class="status">EPA compliance status: <b>${esc(f.status || "unknown")}</b>${f.last_insp ? ` · last inspected ${esc(f.last_insp)}` : ""}${f.last_pen ? ` · last penalty ${esc(f.last_pen)}` : ""}</p>
-  ${ratio ? `<section class="ratio"><b>Put in perspective:</b> ${esc(x.company)} reported ${money(x.fin.revenue_usd)} in revenue${x.fin.fiscal_year ? ` in ${esc(x.fin.fiscal_year)}` : ""}.
-    ${f.pen > 0 ? `At that rate, the company earns this facility's penalties back in about <b>${esc(duration(ratio.seconds))}</b> (${esc(pct(ratio.share))} of a year's revenue).` : "This facility has no recorded EPA penalties."}</section>` : ""}
+  ${ratio ? `<section class="ratio"><b>Put in perspective:</b> ${esc(x.company)} reported ${money(ratio.usd)} in revenue (${esc(ratio.label)}).
+    ${f.pen > 0 ? `At that rate, the company earns this facility's penalties back in about <b>${esc(duration(ratio.seconds))}</b> (${esc(pct(ratio.share))} of that revenue).` : "This facility has no recorded EPA penalties."}</section>` : ""}
   ${ctx.image ? `<figure class="aerial"><img src="${esc(ctx.image)}" alt="Aerial view near ${esc(f.name)}" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"><figcaption>Aerial view around the facility's ZIP code (approximate). Imagery: Esri, Maxar, Earthstar Geographics</figcaption></figure>` : ""}
   ${action ? `<section class="act"><h2>Take action</h2><div class="cols">
     ${x.reps.length ? `<div><h3>Your elected officials</h3><ul>${x.reps.map(repLine).join("")}</ul></div>` : ""}
@@ -136,11 +145,12 @@ function dataSheet(f, meta, x, ctx) {
     ${row("Needs human review", f.review ? "Yes" : "No")}${row("Exhibit 21 as of", esc(f.as_of))}
     ${row("SEC registrants", esc((meta.filers || []).map((r) => `${r.name} (CIK ${r.cik})`).join("; ")))}</table>
   <h3>Family totals by link tier <span class="dim">(never summed across tiers)</span></h3>
-  <table class="grid"><tr><th>Tier</th><th>Facilities</th><th>Penalties</th>${x.fin ? "<th>Share of revenue</th><th>Revenue per $1 of penalties</th>" : ""}</tr>
+  <table class="grid"><tr><th>Tier</th><th>Facilities</th><th>Penalties</th>${x.fin ? `<th>Share of revenue${denominator(x.fin).years > 1 ? ` (${esc(denominator(x.fin).label)})` : ""}</th><th>Revenue per $1 of penalties</th>` : ""}</tr>
     ${Object.keys(TIER_LABEL).filter((t) => tiers[t]).map((t) => { const r = revenueRatio(tiers[t].penalties, x.fin);
       return `<tr class="${t === f.tier ? "hl" : ""}"><td>${esc(TIER_LABEL[t])}</td><td>${num(tiers[t].facilities)}</td><td>${money(tiers[t].penalties)}</td>${x.fin ? `<td>${esc(pct(r?.share))}</td><td>${r?.perDollar ? money(r.perDollar) : "n/a"}</td>` : ""}</tr>`; }).join("")}</table>
   ${x.fin ? `<h2>4. Revenue compared with fines</h2><table>
-    ${row("Annual revenue", `${money(x.fin.revenue_usd)}${x.fin.fiscal_year ? ` (FY ${esc(x.fin.fiscal_year)})` : ""}`)}
+    ${row("Latest annual revenue", `${money(x.fin.revenue_usd)}${x.fin.fiscal_year ? ` (FY ${esc(x.fin.fiscal_year)})` : ""}`)}
+    ${ratio.years > 1 ? row("Revenue used for ratios", `${money(ratio.usd)} (${esc(ratio.label)}) <span class="dim">matches the multi-year period ECHO penalties cover</span>`) : ""}
     ${row("This facility's penalties as share of revenue", esc(pct(ratio.share)))}
     ${row("Revenue per $1 of this facility's penalties", ratio.perDollar ? money(ratio.perDollar) : "n/a (no penalties)")}
     ${row("Time to earn back these penalties", f.pen > 0 ? esc(duration(ratio.seconds)) : "n/a")}

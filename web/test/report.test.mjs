@@ -76,3 +76,13 @@ test("hostile values in optional data are escaped and bad links dropped", () => 
 test("file name is a safe slug", () => {
   assert.equal(fileName({ name: "DOW CHEMICAL CO / Freeport #1", id: "1" }, "data"), "dow-chemical-co-freeport-1-data-breakdown");
 });
+
+test("multi-year revenue window is the ratio denominator when present", () => {
+  const win = { revenue_usd: 40e9, fiscal_year: 2025, window: { from_fy: 2021, to_fy: 2025, years: 5, revenue_usd: 200e9 } };
+  const r = revenueRatio(2e6, win);
+  assert.equal(r.share, 1e-5); assert.equal(r.perDollar, 100000); assert.equal(r.label, "FY 2021-2025");
+  assert.equal(duration(r.seconds), "26.3 minutes");
+  const d = buildReport(top, meta, { fin: { Dow: win } }, { style: "data", today: TODAY });
+  assert.match(d, /Revenue used for ratios/); assert.match(d, /FY 2021-2025/);
+  assert.match(buildReport(top, meta, { fin: { Dow: win } }, { today: TODAY }), /\$200,000,000,000 in revenue \(FY 2021-2025\)/);
+});

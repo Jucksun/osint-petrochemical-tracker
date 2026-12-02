@@ -37,9 +37,10 @@ Optional data appears when present and its section hides when absent:
 |---|---|---|
 | `representatives.json` | `{ "<RegistryID>": [{ name, chamber: senate\|house\|state_upper\|state_lower, party, state, district, phone, url, contact_url }] }` | `reps` on the facility; live `/api/civic?id=` |
 | `comment_periods.json` | `{ "<RegistryID>": [{ title, agency, docket_id, opens, closes: YYYY-MM-DD, status, url, comment_url }] }` | `comment_periods` on the facility; live `/api/civic?id=` |
-| `financials.json` | `{ "<company, e.g. Dow>": { revenue_usd, fiscal_year, source_url, source_title } }` | `meta.financials` |
+| `financials.json` | `{ "<company, e.g. Dow>": { revenue_usd, fiscal_year, source_url, source_title, window: { from_fy, to_fy, years, revenue_usd } } }` | `meta.financials` |
 
-The company is `facility.company` when set, otherwise `meta.company`.
+The company is `facility.company` when set, otherwise `meta.company`. Ratios use `window.revenue_usd`
+(the multi-year total that matches the ~5-year span of ECHO penalties) when present, else the latest year.
 
 ## Deploy (no command line needed)
 

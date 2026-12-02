@@ -1,0 +1,122 @@
+{
+ "dow": {
+  "parent": "dow",
+  "name": "Dow",
+  "sec_name": "Dow Inc.",
+  "cik": 1751788,
+  "revenue_usd": 39968000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178826000018/0001751788-26-000018-index.htm",
+  "source_title": "Dow Inc. 10-K (fiscal year ending 2025-12-31), XBRL Revenues",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001751788.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 239424000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 39968000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001751788-26-000018",
+    "filed": "2026-02-03",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178826000018/0001751788-26-000018-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 42964000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001751788-26-000018",
+    "filed": "2026-02-03",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178826000018/0001751788-26-000018-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 44622000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001751788-26-000018",
+    "filed": "2026-02-03",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178826000018/0001751788-26-000018-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 56902000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001751788-25-000012",
+    "filed": "2025-02-04",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178825000012/0001751788-25-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 54968000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001751788-24-000010",
+    "filed": "2024-01-31",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178824000010/0001751788-24-000010-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 38542000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001751788-22-000011",
+    "filed": "2022-02-04",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178822000011/0001751788-22-000011-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 42951000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001751788-22-000011",
+    "filed": "2022-02-04",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178822000011/0001751788-22-000011-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 49604000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001751788-21-000010",
+    "filed": "2021-02-05",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178821000010/0001751788-21-000010-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 43730000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001751788-20-000007",
+    "filed": "2020-02-07",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178820000007/0001751788-20-000007-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T20:46:25+00:00"
+ }
+}

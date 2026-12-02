@@ -31,7 +31,7 @@ async function main() {
   const f = facs.find((x) => x.id === id);
   if (!f) { $("#report").innerHTML = `<p class="err">No facility with Registry ID "${esc(id)}". <a href="/">Back to the map</a>.</p>`; return; }
   const [reps, comments, fin] = await Promise.all([opt("/data/representatives.json"), opt("/data/comment_periods.json"), opt("/data/financials.json")]);
-  const side = { reps, comments, fin };
+  const side = { reps, comments, fin, facs }; // facs: per-company tier totals, never blended
   await civicFor(f, side);
   const image = f.lat != null ? safeImage(aerial(f)) : null;
 

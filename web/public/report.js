@@ -8,11 +8,13 @@
 //   comments  [{ title, agency, docket_id, opens, closes, status, url, comment_url }]
 //   fin       { revenue_usd, fiscal_year, source_url, source_title, window?: { from_fy, to_fy, years, revenue_usd } }
 import { esc, safeUrl } from "./render.js";
+import { parentsOf, penaltiesByTier } from "./ratio.js";
 
 export const STYLES = ["flyer", "data"];
-const TIER_LABEL = { ex21_exact: "exact match", ex21_prefix: "prefix match", token_only: "name token only" };
+const TIER_LABEL = { ex21_exact: "exact match", ghgrp_parent: "GHGRP parent", ex21_prefix: "prefix match", token_only: "name token only" };
 const TIER_PLAIN = {
   ex21_exact: "Its name exactly matches a subsidiary the company lists in its SEC filing.",
+  ghgrp_parent: "The facility itself names the company as its parent in EPA's Greenhouse Gas Reporting Program.",
   ex21_prefix: "Its name starts with a subsidiary the company lists in its SEC filing. Likely, but not confirmed.",
   token_only: "Only a word in its name matches the company. Treat the ownership link as unconfirmed.",
 };
@@ -23,15 +25,27 @@ export const money = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("en-
 const num = (n) => (n == null || n === "" ? "n/a" : Number(n).toLocaleString("en-US"));
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}/.test(String(s || ""));
 
-/** Pick the extra records for one facility from the optional side files or inline fields. */
+/** Pick the extra records for one facility from the optional side files or inline fields.
+ *  A joint-venture plant belongs to several companies; each gets its own revenue and tier totals. */
 export function gather(f, meta = {}, side = {}) {
-  const company = f.company || meta.company || "";
   const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
   const reps = list(f.reps).length ? list(f.reps) : list(side.reps?.[f.id]);
   const comments = list(f.comment_periods).length ? list(f.comment_periods) : list(side.comments?.[f.id]);
-  const finSrc = side.fin?.[company] || meta.financials || null;
-  const fin = finSrc && Number(finSrc.revenue_usd) > 0 ? finSrc : null; // window-only data still needs a latest year
-  return { company, reps, comments, fin };
+  const known = Array.isArray(meta.companies) ? meta.companies : [];
+  // Old single-company data has no company keys: parentsOf() falls back to "dow" and meta.company is the name.
+  const keys = [...new Set([f.company, ...parentsOf(f)].filter(Boolean))];
+  const companies = keys.map((key) => {
+    const name = known.find((c) => c.key === key)?.name || (keys.length === 1 && !known.length && meta.company) || key;
+    const fins = side.fin || {};
+    const finSrc = fins[key] || fins[name] || Object.entries(fins).find(([k]) => k.toLowerCase() === String(name).toLowerCase())?.[1]
+      || (keys.length === 1 ? meta.financials : null) || null;
+    const fin = finSrc && Number(finSrc.revenue_usd) > 0 ? finSrc : null; // window-only data still needs a latest year
+    const tiers = Array.isArray(side.facs) ? penaltiesByTier(side.facs, key)
+      : known.find((c) => c.key === key)?.tiers || (keys.length === 1 ? meta.tiers : null) || {};
+    const own = (f.links || []).find((l) => l.company === key && l.ownership_pct != null)?.ownership_pct;
+    return { key, name, fin, tiers, own };
+  });
+  return { company: companies.map((c) => c.name).join(" and "), companies, reps, comments, fin: companies.find((c) => c.fin)?.fin || null };
 }
 
 /** The revenue to compare penalties with. ECHO penalties cover about five years, so a multi-year
@@ -102,19 +116,19 @@ const CAVEAT = "Penalties and violations are agency-reported by the U.S. EPA and
 
 function flyer(f, meta, x, ctx) {
   const open = sortComments(x.comments, ctx.today).filter((c) => c.open);
-  const ratio = revenueRatio(f.pen, x.fin);
   const stats = [[money(f.pen), "in EPA penalties"], [num(f.actions), "formal enforcement actions"],
     [num(f.nc_qtrs), "quarters out of compliance (last 3 yrs)"], [num(f.insp), "inspections"]];
   const action = x.reps.length || open.length;
   return `<article class="sheet flyer">
   <header><div class="kicker">PUBLIC RECORD FACT SHEET</div><h1>${esc(f.name)}</h1>
     <p class="addr">${esc(address(f))}${f.county ? ` · ${esc(f.county)} County` : ""}</p></header>
-  <section class="owner"><b>Who runs it?</b> Linked to the <b>${esc(x.company)}</b> corporate family${f.entity ? ` through <b>${esc(f.entity)}</b>` : ""}.
+  <section class="owner"><b>Who runs it?</b> Linked to the <b>${esc(x.company)}</b> corporate ${x.companies.length > 1 ? "families (joint venture)" : "family"}${f.entity ? ` through <b>${esc(f.entity)}</b>` : ""}.
     <span class="tier t-${esc(f.tier)}">${esc(TIER_LABEL[f.tier] || f.tier)}</span> ${esc(TIER_PLAIN[f.tier] || "")}</section>
   <section class="stats">${stats.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</section>
   <p class="status">EPA compliance status: <b>${esc(f.status || "unknown")}</b>${f.last_insp ? ` · last inspected ${esc(f.last_insp)}` : ""}${f.last_pen ? ` · last penalty ${esc(f.last_pen)}` : ""}</p>
-  ${ratio ? `<section class="ratio"><b>Put in perspective:</b> ${esc(x.company)} reported ${money(ratio.usd)} in revenue (${esc(ratio.label)}).
-    ${f.pen > 0 ? `At that rate, the company earns this facility's penalties back in about <b>${esc(duration(ratio.seconds))}</b> (${esc(pct(ratio.share))} of that revenue).` : "This facility has no recorded EPA penalties."}</section>` : ""}
+  ${x.companies.filter((c) => c.fin).map((c) => { const ratio = revenueRatio(f.pen, c.fin);
+    return `<section class="ratio"><b>Put in perspective:</b> ${esc(c.name)} reported ${money(ratio.usd)} in revenue (${esc(ratio.label)}).
+    ${f.pen > 0 ? `At that rate, the company earns this facility's penalties back in about <b>${esc(duration(ratio.seconds))}</b> (${esc(pct(ratio.share))} of that revenue).` : "This facility has no recorded EPA penalties."}</section>`; }).join("")}
   ${ctx.image ? `<figure class="aerial"><img src="${esc(ctx.image)}" alt="Aerial view near ${esc(f.name)}" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"><figcaption>Aerial view around the facility's ZIP code (approximate). Imagery: Esri, Maxar, Earthstar Geographics</figcaption></figure>` : ""}
   ${action ? `<section class="act"><h2>Take action</h2><div class="cols">
     ${x.reps.length ? `<div><h3>Your elected officials</h3><ul>${x.reps.map(repLine).join("")}</ul></div>` : ""}
@@ -127,9 +141,9 @@ function flyer(f, meta, x, ctx) {
 
 function dataSheet(f, meta, x, ctx) {
   const row = (k, v) => (v == null || v === "" ? "" : `<tr><th>${esc(k)}</th><td>${v}</td></tr>`);
-  const tiers = meta.tiers || {};
   const comments = sortComments(x.comments, ctx.today);
-  const ratio = revenueRatio(f.pen, x.fin);
+  const fins = x.companies.filter((c) => c.fin);
+  let n = 3;
   const pos = f.lat == null ? "unmapped (no valid ZIP)" : `${f.lat.toFixed(4)}, ${f.lon.toFixed(4)} (${f.geo === "zip" ? "ZIP centroid, approximate" : "ECHO coordinates"})`;
   return `<article class="sheet data">
   <header><div class="kicker">FACILITY DATA BREAKDOWN</div><h1>${esc(f.name)}</h1>
@@ -140,26 +154,28 @@ function dataSheet(f, meta, x, ctx) {
     ${row("Compliance status", esc(f.status))}${row("Total penalties", money(f.pen))}${row("Formal enforcement actions", num(f.actions))}
     ${row("Quarters in noncompliance", num(f.nc_qtrs))}${row("Inspections", num(f.insp))}${row("Last inspection", esc(f.last_insp))}${row("Last penalty", esc(f.last_pen))}</table>
   <h2>3. Corporate link</h2><table>
-    ${row("Corporate family", esc(x.company))}${row("Matched SEC entity", esc(f.entity || "none (token match only)"))}
+    ${row(x.companies.length > 1 ? "Corporate families" : "Corporate family", esc(x.company))}${row("Ownership", esc(x.companies.filter((c) => c.own != null).map((c) => `${c.name} ${c.own}%`).join(", ")))}${row("Matched SEC entity", esc(f.entity || "none (token match only)"))}
     ${row("Link tier", `${esc(TIER_LABEL[f.tier] || f.tier)} <span class="dim">(${esc(f.tier)})</span>`)}${row("What that means", esc(TIER_PLAIN[f.tier]))}
     ${row("Needs human review", f.review ? "Yes" : "No")}${row("Exhibit 21 as of", esc(f.as_of))}
     ${row("SEC registrants", esc((meta.filers || []).map((r) => `${r.name} (CIK ${r.cik})`).join("; ")))}</table>
-  <h3>Family totals by link tier <span class="dim">(never summed across tiers)</span></h3>
-  <table class="grid"><tr><th>Tier</th><th>Facilities</th><th>Penalties</th>${x.fin ? `<th>Share of revenue${denominator(x.fin).years > 1 ? ` (${esc(denominator(x.fin).label)})` : ""}</th><th>Revenue per $1 of penalties</th>` : ""}</tr>
-    ${Object.keys(TIER_LABEL).filter((t) => tiers[t]).map((t) => { const r = revenueRatio(tiers[t].penalties, x.fin);
-      return `<tr class="${t === f.tier ? "hl" : ""}"><td>${esc(TIER_LABEL[t])}</td><td>${num(tiers[t].facilities)}</td><td>${money(tiers[t].penalties)}</td>${x.fin ? `<td>${esc(pct(r?.share))}</td><td>${r?.perDollar ? money(r.perDollar) : "n/a"}</td>` : ""}</tr>`; }).join("")}</table>
-  ${x.fin ? `<h2>4. Revenue compared with fines</h2><table>
-    ${row("Latest annual revenue", `${money(x.fin.revenue_usd)}${x.fin.fiscal_year ? ` (FY ${esc(x.fin.fiscal_year)})` : ""}`)}
+  ${x.companies.map((c) => { const d = c.fin ? denominator(c.fin) : null;
+    return `<h3>${esc(c.name)} totals by link tier <span class="dim">(never summed across tiers${x.companies.length > 1 ? " or companies" : ""})</span></h3>
+  <table class="grid"><tr><th>Tier</th><th>Facilities</th><th>Penalties</th>${d ? `<th>Share of revenue${d.years > 1 ? ` (${esc(d.label)})` : ""}</th><th>Revenue per $1 of penalties</th>` : ""}</tr>
+    ${Object.keys(TIER_LABEL).filter((t) => c.tiers[t] && (c.tiers[t].facilities || t === f.tier)).map((t) => { const r = revenueRatio(c.tiers[t].penalties, c.fin);
+      return `<tr class="${t === f.tier ? "hl" : ""}"><td>${esc(TIER_LABEL[t])}</td><td>${num(c.tiers[t].facilities)}</td><td>${money(c.tiers[t].penalties)}</td>${d ? `<td>${esc(pct(r?.share))}</td><td>${r?.perDollar ? money(r.perDollar) : "n/a"}</td>` : ""}</tr>`; }).join("")}</table>`; }).join("")}
+  ${fins.map((c) => { const ratio = revenueRatio(f.pen, c.fin);
+    return `<h2>${++n}. ${esc(c.name)}: revenue compared with fines</h2><table>
+    ${row("Latest annual revenue", `${money(c.fin.revenue_usd)}${c.fin.fiscal_year ? ` (FY ${esc(c.fin.fiscal_year)})` : ""}`)}
     ${ratio.years > 1 ? row("Revenue used for ratios", `${money(ratio.usd)} (${esc(ratio.label)}) <span class="dim">matches the multi-year period ECHO penalties cover</span>`) : ""}
     ${row("This facility's penalties as share of revenue", esc(pct(ratio.share)))}
     ${row("Revenue per $1 of this facility's penalties", ratio.perDollar ? money(ratio.perDollar) : "n/a (no penalties)")}
     ${row("Time to earn back these penalties", f.pen > 0 ? esc(duration(ratio.seconds)) : "n/a")}
-    ${row("Source", link(x.fin.source_url, x.fin.source_title || x.fin.source_url))}</table>` : ""}
-  ${x.reps.length ? `<h2>${x.fin ? 5 : 4}. Elected officials for this area</h2><table class="grid"><tr><th>Name</th><th>Office</th><th>Party</th><th>Phone</th><th>Contact</th></tr>
+    ${row("Source", link(c.fin.source_url, c.fin.source_title || c.fin.source_url))}</table>`; }).join("")}
+  ${x.reps.length ? `<h2>${++n}. Elected officials for this area</h2><table class="grid"><tr><th>Name</th><th>Office</th><th>Party</th><th>Phone</th><th>Contact</th></tr>
     ${x.reps.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(CHAMBER[r.chamber] || r.chamber || "")}${r.district != null && r.district !== "" ? ` ${esc(r.state || "")}-${esc(r.district)}` : r.state ? ` (${esc(r.state)})` : ""}</td><td>${esc(r.party)}</td><td>${esc(r.phone)}</td><td>${link(r.contact_url || r.url, shortUrl(r.contact_url || r.url))}</td></tr>`).join("")}</table>` : ""}
-  ${comments.length ? `<h2>${4 + !!x.fin + !!x.reps.length}. Public comment periods and inquiries</h2><table class="grid"><tr><th>Title</th><th>Agency / docket</th><th>Opens</th><th>Closes</th><th>Status</th></tr>
+  ${comments.length ? `<h2>${++n}. Public comment periods and inquiries</h2><table class="grid"><tr><th>Title</th><th>Agency / docket</th><th>Opens</th><th>Closes</th><th>Status</th></tr>
     ${comments.map((c) => `<tr class="${c.open ? "" : "closed"}"><td>${link(c.comment_url || c.url, c.title || c.docket_id)}</td><td>${esc([c.agency, c.docket_id].filter(Boolean).join(" · "))}</td><td>${esc(String(c.opens || "").slice(0, 10))}</td><td>${esc(String(c.closes || "").slice(0, 10))}</td><td>${c.open ? "Open" : "Closed"}</td></tr>`).join("")}</table>` : ""}
-  <h2>Sources</h2><ol class="src">${[...sources(f, meta), ...(x.fin?.source_url ? [[x.fin.source_title || "Revenue source", x.fin.source_url]] : [])]
+  <h2>Sources</h2><ol class="src">${[...sources(f, meta), ...fins.filter((c) => c.fin.source_url).map((c) => [c.fin.source_title || `${c.name} revenue (SEC)`, c.fin.source_url])]
     .map(([t, u]) => `<li>${esc(t)}<br><span class="url">${esc(safeUrl(u))}</span></li>`).join("")}</ol>
   <footer><p>${esc(CAVEAT)}</p><p>Generated ${esc(ctx.today)} from petrochemicals.jacksonsobservatory.com · data built ${esc(String(meta.generated_at || "").slice(0, 10))}</p></footer>
 </article>`;

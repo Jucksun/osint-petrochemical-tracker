@@ -47,7 +47,7 @@ test("representatives, comment periods and revenue slot in from side files", () 
   assert.ok(!fl.includes("Old permit"), "closed periods left off the flyer");
   assert.match(fl, /regulations\.gov\/commenton\/x/); assert.match(fl, /Put in perspective/);
   const d = R(top, side, "data");
-  assert.match(d, /Revenue compared with fines/); assert.match(d, /Elected officials/); assert.match(d, /Old permit/); assert.match(d, /Closed/);
+  assert.match(d, /Dow: revenue compared with fines/); assert.match(d, /Elected officials/); assert.match(d, /Old permit/); assert.match(d, /Closed/);
   assert.match(d, /Revenue per \$1/);
 });
 
@@ -85,4 +85,23 @@ test("multi-year revenue window is the ratio denominator when present", () => {
   const d = buildReport(top, meta, { fin: { Dow: win } }, { style: "data", today: TODAY });
   assert.match(d, /Revenue used for ratios/); assert.match(d, /FY 2021-2025/);
   assert.match(buildReport(top, meta, { fin: { Dow: win } }, { today: TODAY }), /\$200,000,000,000 in revenue \(FY 2021-2025\)/);
+});
+
+test("joint venture: each partner gets its own tier totals and revenue, keyed by company key", () => {
+  const jv = { ...top, id: "JV1", company: "cpchem_a", companies: ["cpchem_a", "cpchem_b"], tier: "ghgrp_parent",
+    links: [{ company: "cpchem_a", ownership_pct: 50 }, { company: "cpchem_b", ownership_pct: 50 }] };
+  const m = { ...meta, companies: [{ key: "cpchem_a", name: "Alpha Corp" }, { key: "cpchem_b", name: "Beta Inc" }] };
+  const side = { facs: [jv, { ...jv, id: "X", companies: ["cpchem_b"], company: "cpchem_b", pen: 10 }],
+    fin: { cpchem_a: { revenue_usd: 1e9, fiscal_year: 2025 }, cpchem_b: { revenue_usd: 2e9, fiscal_year: 2025 } } };
+  const d = buildReport(jv, m, side, { style: "data", today: TODAY });
+  assert.match(d, /Alpha Corp and Beta Inc/); assert.match(d, /Alpha Corp 50%, Beta Inc 50%/);
+  assert.match(d, /Alpha Corp totals by link tier/); assert.match(d, /Beta Inc totals by link tier/); assert.match(d, /never summed across tiers or companies/);
+  assert.match(d, /Alpha Corp: revenue compared with fines/); assert.match(d, /Beta Inc: revenue compared with fines/);
+  assert.match(d, /GHGRP parent/);
+  const fl = buildReport(jv, m, side, { today: TODAY });
+  assert.match(fl, /corporate families \(joint venture\)/); assert.equal((fl.match(/Put in perspective/g) || []).length, 2);
+});
+
+test("legacy single-company data finds revenue keyed by company key or name", () => {
+  for (const key of ["dow", "Dow"]) assert.match(R(top, { fin: { [key]: fin.Dow } }), /Put in perspective/);
 });

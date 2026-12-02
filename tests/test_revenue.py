@@ -84,3 +84,27 @@ def test_every_configured_parent_has_cik_and_name_check():
         assert key == key.lower() and " " not in key, key
         assert isinstance(cfg["cik"], int) and cfg["cik"] > 0, key
         assert cfg["expect"] and cfg["name"], key
+
+
+def test_default_user_agent_has_a_contact_address():
+    # SEC answers 403 when the User-Agent has no contact address.
+    assert "@" in revenue.DEFAULT_UA
+
+
+def test_fetch_facts_retries_then_explains_a_403(monkeypatch):
+    import urllib.error
+    calls = []
+
+    def refuse(req, timeout):
+        calls.append(req.get_header("User-agent"))
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(revenue.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(revenue.time, "sleep", lambda s: None)
+    try:
+        revenue.fetch_facts(1, "ua test@example.org")
+    except RuntimeError as e:
+        assert "SEC_USER_AGENT" in str(e)
+    else:
+        raise AssertionError("expected RuntimeError")
+    assert calls == ["ua test@example.org"] * 3

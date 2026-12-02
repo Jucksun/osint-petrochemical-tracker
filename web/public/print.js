@@ -1,7 +1,9 @@
 // Loads one facility plus any optional civic/financial data, then renders report.js into print.html.
 // URL: /print.html?id=<RegistryID>&style=flyer|data[&auto=1 to open the print dialog right away]
+//      /print.html?inv=<key>  an AI investigation report saved in this browser by the terminal
 import { esc, safeImage } from "./render.js";
 import { buildReport, fileName, STYLES } from "./report.js";
+import { buildInvestigation, investigationFileName, loadInvestigation } from "./investigation.js";
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -21,7 +23,25 @@ async function civicFor(f, side) {
   if (Array.isArray(live.comment_periods)) side.comments = { ...(side.comments || {}), [f.id]: live.comment_periods };
 }
 
+function printWhenImagesLoad() {
+  const img = $("#report img");
+  let done = false;
+  const go = () => { if (!done) { done = true; setTimeout(() => window.print(), 150); } };
+  img && !img.complete ? (img.addEventListener("load", go, { once: true }), img.addEventListener("error", go, { once: true }), setTimeout(go, 4000)) : go();
+}
+
+// Investigation reports were built by the terminal and saved in this browser (localStorage).
+function investigationPage(key) {
+  const inv = loadInvestigation(key);
+  $("#style").closest("label").hidden = true;
+  $("#report").innerHTML = buildInvestigation(inv);
+  if (inv) document.title = investigationFileName(inv);
+  $("#btn-print").addEventListener("click", () => window.print());
+  if (inv && params.get("auto") === "1") printWhenImagesLoad();
+}
+
 async function main() {
+  if (params.get("inv")) return investigationPage(params.get("inv"));
   let facs, meta;
   try {
     [facs, meta] = await Promise.all([fetch("/data/facilities.json").then((r) => r.json()), fetch("/data/meta.json").then((r) => r.json())]);
@@ -47,11 +67,6 @@ async function main() {
     history.replaceState(null, "", `?${params}`); render();
   });
   $("#btn-print").addEventListener("click", () => window.print());
-  if (params.get("auto") === "1") {
-    const img = $("#report img");
-    let done = false;
-    const go = () => { if (!done) { done = true; setTimeout(() => window.print(), 150); } };
-    img && !img.complete ? (img.addEventListener("load", go, { once: true }), img.addEventListener("error", go, { once: true }), setTimeout(go, 4000)) : go();
-  }
+  if (params.get("auto") === "1") printWhenImagesLoad();
 }
 main();

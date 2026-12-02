@@ -125,3 +125,21 @@ dialog.wide{max-width:min(860px,96vw)}
 .st-closing_soon{background:var(--a)}.st-closed{background:var(--sh);color:#fff}
 .note{background:#ffffe1;border:1px solid #000;padding:2px 6px;margin:6px 0;font-size:11px}
 .small{font-size:11px}
+
+/* AI investigation in the terminal */
+.inv-head{margin-bottom:4px}
+.inv-steps{list-style:none;padding-left:0;margin:4px 0 10px;font-size:13px}
+.inv-steps li{margin:2px 0}
+.inv-steps .ic{display:inline-block;width:2.4em}
+.inv-steps .st-pending{opacity:.55}
+.inv-steps .st-running .ic{color:var(--a);animation:blink 1s steps(2,end) infinite}
+.inv-steps .st-done .ic{color:var(--g)}
+.inv-steps .st-failed{color:var(--a)}
+.inv-steps .sum{padding-left:2.4em;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inv-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:6px 0 10px}
+.inv-facts div{border:1px solid var(--g);padding:4px 6px}
+.inv-facts span{display:block;font-size:11px;opacity:.7}
+.inv-facts b{display:block;color:#b6ffc8}
+.linkish{background:none;border:0;padding:0;color:var(--c);text-decoration:underline;cursor:pointer;font:inherit}
+@keyframes blink{50%{opacity:.2}}
+@media (prefers-reduced-motion:reduce){.inv-steps .st-running .ic{animation:none}}

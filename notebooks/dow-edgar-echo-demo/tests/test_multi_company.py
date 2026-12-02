@@ -205,3 +205,88 @@ def test_workflow_menu_matches_registry():
     on = wf.get("on") or wf.get(True)  # YAML 1.1 reads the key `on` as True
     options = on["workflow_dispatch"]["inputs"]["company"]["options"]
     assert options == ["all", *COMPANIES], "Update the options list in refresh-companies.yml"
+
+
+# ------------------------------------------------------------- fixes from the first live run
+
+def test_exxon_exhibit_names_from_the_live_run():
+    names = ["ex-311123125.htm", "exhibit10iiif4123125.htm", "xom-20251231.htm",
+             "xomexhibit10iiia3123125.htm", "xomexhibit14123125.htm", "xomexhibit21123125.htm",
+             "xomexhibit23123125.htm"]
+    assert pick_exhibit(names, "21") == "xomexhibit21123125.htm"
+
+
+def test_exhibit_from_filing_index_type_column():
+    html = """<table><tr><th>Seq</th><th>Description</th><th>Document</th><th>Type</th><th>Size</th></tr>
+    <tr><td>1</td><td>10-K</td><td>xom-20251231.htm iXBRL</td><td>10-K</td><td>1</td></tr>
+    <tr><td>9</td><td>SUBSIDIARIES</td><td>oddname.htm</td><td>EX-21</td><td>1</td></tr></table>"""
+    assert edgar.pick_from_index(html, "21") == "oddname.htm"
+    assert edgar.pick_from_index(html.replace("EX-21", "EX-8.1"), "8") == "oddname.htm"
+    assert edgar.pick_from_index("<p>no table</p>", "21") is None
+
+
+class FakeResp:
+    def __init__(self, code, body=None, headers=None):
+        self.status_code, self._body, self.headers = code, body, headers or {}
+        self.reason, self.url = "x", "https://x"
+
+    def json(self):
+        return self._body
+
+
+def test_echo_backs_off_on_429_then_succeeds(monkeypatch):
+    answers = [FakeResp(429, headers={"Retry-After": "40"}), FakeResp(503), FakeResp(200, {"ok": 1})]
+    monkeypatch.setattr(echo.requests, "get", lambda *a, **k: answers.pop(0))
+    waits = []
+    assert echo.get_json("https://x", sleep=waits.append) == {"ok": 1}
+    backoff = [w for w in waits if w != echo.PAUSE]
+    assert backoff == [40, 80]  # honours Retry-After, then doubles
+
+
+def test_echo_gives_up_and_does_not_retry_client_errors(monkeypatch):
+    monkeypatch.setattr(echo.requests, "get", lambda *a, **k: FakeResp(404))
+    with pytest.raises(echo.requests.HTTPError):
+        echo.get_json("https://x", sleep=lambda s: None)
+
+
+def test_all_echo_searches_failing_is_an_error(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("429")
+    monkeypatch.setattr(echo, "search_name", boom)
+    with pytest.raises(RuntimeError, match="every ECHO search failed"):
+        echo.collect(["A", "B"])
+
+
+def test_ghgrp_falls_back_to_a_url_style_that_works(monkeypatch):
+    seen = []
+
+    def fake(url, params=None, retries=3, sleep=None):
+        seen.append(url)
+        if "/contains/" in url and ":" in url.split("/contains/")[1]:
+            raise echo.requests.HTTPError("500")
+        return [{"FACILITY_ID": 1, "PARENT_COMPANY": "SAMPLEOIL CORP (100%)"}]
+    monkeypatch.setattr(echo, "get_json", fake)
+    monkeypatch.setattr(ghgrp, "_style", [])
+    df = ghgrp.fetch_parent("SAMPLEOIL")
+    assert "/CONTAINING/SAMPLEOIL/rows/0:4999/JSON" in seen[1] and list(df.columns) == ["facility_id", "parent_company"]
+    ghgrp.fetch_parent("OTHER")
+    assert "/CONTAINING/OTHER/" in seen[-1]  # remembered the working style
+
+
+def test_zero_links_fails_and_keeps_previous_data(tmp_path, offline, monkeypatch):
+    con = duckdb.connect(str(tmp_path / "t.duckdb"))
+    multi.save_registry(con)
+    multi.run_company(con, SAMPLEOIL, args(tmp_path))
+    before = con.execute("SELECT count(*) FROM facility_link").fetchone()[0]
+    monkeypatch.setattr(echo, "collect", lambda queries, **kw: pd.DataFrame())
+    monkeypatch.setattr(ghgrp, "collect", lambda p: pd.DataFrame())
+    with pytest.raises(RuntimeError, match="0 facilities linked"):
+        multi.run_company(con, SAMPLEOIL, args(tmp_path))
+    assert con.execute("SELECT count(*) FROM facility_link").fetchone()[0] == before
+
+
+def test_refresh_with_no_links_is_not_fresh(tmp_path):
+    con = duckdb.connect(str(tmp_path / "t.duckdb"))
+    multi.save_registry(con)
+    multi.mark_refreshed(con, "exxonmobil", {})
+    assert not multi.is_fresh(con, "exxonmobil", 7)

@@ -113,6 +113,9 @@ def is_fresh(con, key: str, days: float) -> bool:
     v = df.loc[df["company"] == key, "refreshed_at"]
     if v.empty or pd.isna(v.iloc[0]):
         return False
+    links = _table(con, "facility_link")
+    if links.empty or not (links.get("company") == key).any():
+        return False  # a refresh that linked nothing does not count as fresh
     return (datetime.now(timezone.utc).replace(tzinfo=None) - pd.Timestamp(v.iloc[0]).to_pydatetime()).days < days
 
 
@@ -174,7 +177,7 @@ def run_company(con, c: Company, a) -> dict:
         g = ghgrp.collect(list(c.ghgrp_parent))
         print(f"GHGRP: {len(g)} facilities report a matching parent company.")
         known = set(fac["RegistryID"]) if not fac.empty else set()
-        missing = [r for r in g["RegistryID"] if r not in known]
+        missing = [r for r in g["RegistryID"] if r not in known] if not g.empty else []
         if missing:
             extra = echo.lookup_ids(missing, cache)
             fallback = ghgrp_only_rows(g[g["RegistryID"].isin(set(missing) - set(
@@ -184,7 +187,10 @@ def run_company(con, c: Company, a) -> dict:
     cik = c.ciks[0] if c.ciks else None
     links = link_company(c.key, fac, ex21, list(c.seed_tokens), cik, g)
     if links.empty:
-        print("No facilities linked.")
+        # Never replace a company's existing data with nothing: a 0-link run is almost always an
+        # outage or a blocked API, and it must show up as a failure, not a green run.
+        raise RuntimeError(f"0 facilities linked for {c.name}; kept its previous data. Check the "
+                           "ECHO and GHGRP lines above for errors.")
     fac = fac[fac["RegistryID"].isin(set(links["RegistryID"]))] if not fac.empty else fac
     replace_company(con, c.key, {"filer": filers, "filing": filings, "ex21_entity": ex21,
                                  "facility_link": links.drop(columns="company")})

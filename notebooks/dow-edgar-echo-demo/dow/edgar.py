@@ -40,24 +40,55 @@ def latest_10k(sub: dict) -> dict | None:
 
 
 def exhibit_pattern(exhibit: str = "21") -> re.Pattern:
-    """File-name pattern for an exhibit number: ex21, ex-21, ex_21, exhibit21, ex21-1 (not ex211)."""
-    return re.compile(rf"ex(hibit)?[-_ ]?0?{re.escape(exhibit)}(?!\d)", re.I)
+    """File-name pattern for an exhibit number: ex21, ex-21, ex_21, exhibit21, xomexhibit21123125."""
+    return re.compile(rf"ex(hibit)?[-_ ]?0?{re.escape(exhibit)}", re.I)
 
 
 def pick_exhibit(names: list[str], exhibit: str = "21") -> str | None:
+    """Best file-name guess. A name where the number stands alone (ex21.htm, ex-21_1.htm) beats one
+    where digits follow (ex211.htm = 21.1, xomexhibit21123125.htm = 21 + a date)."""
     pat = exhibit_pattern(exhibit)
+    exact, loose = [], []
     for n in names:
-        if pat.search(n) and n.lower().endswith((".htm", ".html")):
-            return n
+        if not n.lower().endswith((".htm", ".html")):
+            continue
+        m = pat.search(n)
+        if m:
+            (loose if n[m.end():m.end() + 1].isdigit() else exact).append(n)
+    return (exact or loose or [None])[0]
+
+
+def pick_from_index(index_html: str, exhibit: str = "21") -> str | None:
+    """File name of the document whose SEC "Type" is EX-21 (or EX-21.1, EX-8.1 ...) in the filing
+    index page. This is what the filer declared, so it beats guessing from file names."""
+    want = re.compile(rf"^EX-0?{re.escape(exhibit)}(\.\d+)?$", re.I)
+    try:
+        tables = pd.read_html(StringIO(index_html))
+    except Exception:  # no table, or no HTML parser for odd markup
+        return None
+    for t in tables:
+        cols = {str(c).strip().lower(): c for c in t.columns}
+        if "type" not in cols or "document" not in cols:
+            continue
+        for _, r in t.iterrows():
+            doc = str(r[cols["document"]]).split()[0] if pd.notna(r[cols["document"]]) else ""
+            if want.match(str(r[cols["type"]]).strip()) and doc.lower().endswith((".htm", ".html")):
+                return doc
     return None
 
 
 def find_exhibit_url(cik: int, accession: str, exhibit: str = "21") -> str:
     nodash = accession.replace("-", "")
     base = f"https://www.sec.gov/Archives/edgar/data/{cik}/{nodash}"
-    items = _get(f"{base}/index.json").json()["directory"]["item"]
-    names = [it["name"] for it in items]
-    n = pick_exhibit(names, exhibit)
+    n = None
+    try:
+        n = pick_from_index(_get(f"{base}/{accession}-index.html").text, exhibit)
+    except Exception as e:  # fall back to file names
+        print(f"Filing index page unavailable ({e}); guessing the exhibit from file names.")
+    names = []
+    if not n:
+        names = [it["name"] for it in _get(f"{base}/index.json").json()["directory"]["item"]]
+        n = pick_exhibit(names, exhibit)
     if n:
         return f"{base}/{n}"
     raise RuntimeError(f"No Exhibit {exhibit} file found in {base}. Files: {names}")

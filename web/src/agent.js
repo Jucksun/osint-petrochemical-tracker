@@ -172,6 +172,7 @@ export function answerStreamer(emit) {
  */
 export async function runAgent(env, data, history, userMessage, { emit = () => {}, civic, screen, models, maxTokens = 800, roundMs = 25_000 } = {}) {
   const ctx = { sources: [], actions: [], toolsUsed: [], corpus: [], civic };
+  let toolErrors = 0;
   const scr = screenLine(screen, data);
   const messages = [{ role: "system", content: systemPrompt(data.meta) + (scr ? "\n" + scr : "") }, ...history, { role: "user", content: userMessage }];
   let answer = "", model = "", retries = 0;
@@ -207,6 +208,7 @@ export async function runAgent(env, data, history, userMessage, { emit = () => {
     const results = calls.map((c, i) => {
       ctx.toolsUsed.push(c.name);
       ctx.corpus.push(out[i].text);
+      if (/^(Unknown tool "|Tool \S+ failed:)/.test(out[i].text)) toolErrors++;
       return `<result tool="${c.name}">\n${out[i].text}\n</result>`;
     });
     // Navigation-only replies are already done: the page changes are the answer. Skip a model round.
@@ -214,5 +216,7 @@ export async function runAgent(env, data, history, userMessage, { emit = () => {
     messages.push({ role: "user", content: `TOOL RESULTS:\n${results.join("\n")}\nContinue: call another tool or give the final answer.` });
   }
   const warnings = checkAnswer(answer, { sources: ctx.sources, corpus: ctx.corpus.join("\n"), facilityIds: new Set(data.byId.keys()), toolsUsed: ctx.toolsUsed });
-  return { answer: answer || NO_ANSWER, sources: ctx.sources, actions: ctx.actions, warnings, model, tools: ctx.toolsUsed, ms: Date.now() - started };
+  // retries and tool_errors feed the evaluation page (eval/run.mjs): how often the model fumbled the tool format.
+  return { answer: answer || NO_ANSWER, sources: ctx.sources, actions: ctx.actions, warnings, model, tools: ctx.toolsUsed, ms: Date.now() - started,
+    retries, tool_errors: toolErrors };
 }

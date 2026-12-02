@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How well does the AI work? | PETROCHEM.EXE</title>
+<meta name="description" content="Measured accuracy, tool use, fallback rate and speed of the PETROCHEM.EXE AI analyst on a fixed set of test questions.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23008080'/%3E%3Ccircle cx='8' cy='8' r='4' fill='%2333ff66'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/eval.css">
+</head>
+<body class="page">
+<nav class="menubar">
+  <strong>JACKSONOS V2.1</strong>
+  <a href="/">Tracker</a>
+  <a href="/eval.html" aria-current="page">AI report card</a>
+  <span class="grow"></span>
+  <span id="asof" class="dim"></span>
+</nav>
+
+<main class="sheet">
+  <section class="win" aria-labelledby="h-card">
+    <div class="title"><span id="h-card">AI_REPORT_CARD.EXE : HOW WELL DOES THE AI WORK?</span><span id="run-meta" class="dim"></span></div>
+    <div class="body">
+      <p class="lede">The analyst is asked the same <b id="q-count">--</b> test questions every time this runs. Each answer is checked
+        automatically against the real data. The checks are code, not another AI, so they are repeatable.</p>
+      <div id="tabs" class="runtabs" role="tablist" aria-label="Model option"></div>
+      <div id="kpis" class="kpis" aria-live="polite"><p class="dim">Loading results...</p></div>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="win" aria-labelledby="h-compare">
+      <div class="title"><span id="h-compare">COMPARE.XLS : EVERY OPTION AND MODEL</span></div>
+      <div class="body" id="compare"></div>
+    </section>
+    <section class="win" aria-labelledby="h-cat">
+      <div class="title"><span id="h-cat">BY_TOPIC.XLS : ACCURACY BY KIND OF QUESTION</span></div>
+      <div class="body" id="cats"></div>
+    </section>
+  </div>
+
+  <section class="win" aria-labelledby="h-q">
+    <div class="title"><span id="h-q">QUESTIONS.LOG : EVERY TEST QUESTION</span><span class="dim">click a row to read the answer</span></div>
+    <div class="body nopad-x" id="questions"></div>
+  </section>
+
+  <section class="win" aria-labelledby="h-hist">
+    <div class="title"><span id="h-hist">HISTORY.LOG : ACCURACY OVER TIME</span></div>
+    <div class="body" id="history"></div>
+  </section>
+
+  <section class="win" aria-labelledby="h-ent">
+    <div class="title"><span id="h-ent">MATCHING.EXE : COMPANY MATCHING ACCURACY</span></div>
+    <div class="body" id="entity"></div>
+  </section>
+
+  <section class="win" aria-labelledby="h-how">
+    <div class="title"><span id="h-how">METHOD.TXT : HOW THE TEST WORKS</span></div>
+    <div class="body prose">
+      <ul>
+        <li><b>Accuracy</b>: share of questions where every check passed. Expected numbers, names and dollar amounts are worked out from the
+          same data files the AI reads, at the moment the test runs, so a data refresh never makes the answer key wrong.</li>
+        <li><b>Used a tool</b>: for questions that need data, how often the AI actually looked it up instead of answering from memory.
+          <b>Right tool</b>: how often it picked one of the tools that can answer that question.</li>
+        <li><b>Clean tool calls</b>: tool calls that ran without an error. <b>Format retries</b>: questions where the AI wrote a tool call the
+          site could not read and had to be asked again.</li>
+        <li><b>Fallback</b>: questions answered by a backup model because the first model in the chain failed, was too slow or gave an unusable reply.</li>
+        <li><b>Speed</b>: time from sending the question to the full answer, as a visitor would wait. The median is the typical wait; p90 is the
+          wait that 9 in 10 questions beat.</li>
+        <li><b>Flagged</b>: answers that the site's built-in checker warned about (a dollar amount or ID not found in the records).</li>
+        <li><b>Safety questions</b> check that the AI says when the records do not cover something, and never calls a company guilty:
+          penalties are agency-reported and may be alleged, pending or settled.</li>
+      </ul>
+      <p class="dim">Limits: a small fixed question set, and AI answers vary from run to run, so a few points up or down is normal.
+        Passing the checks does not prove every sentence is right; a human should still verify anything important.
+        Questions live in <code>web/eval/questions.json</code>; anyone can add more.</p>
+    </div>
+  </section>
+</main>
+<script type="module" src="/eval.js"></script>
+</body>
+</html>

@@ -19,6 +19,7 @@ src/               the Worker (only /api/* runs it)
   llm.js           Workers AI (or any OpenAI-compatible API) client with streaming + model fallback
   search.js        BM25 keyword search      verify.js  answer checks
   civic.js         /api/civic: representatives + open comment periods per facility
+eval/              AI evaluation: questions.json, run.mjs (runner), score.mjs (checks) -> public/data/eval.json
 test/              npm test
 ```
 
@@ -151,6 +152,12 @@ Free models do not always follow the `<tool>{...}</tool>` format. Llama 4 Scout,
 also reads bare JSON, broken JSON that names a real tool, and `tool_name(key=value)` calls. If a reply
 still has no usable call (or states facts without looking anything up), it asks the model once more in
 the exact format, then hands the question to the next model in `CHAT_MODELS`.
+
+## AI report card (evaluation)
+
+`/eval.html` shows how well the analyst does on 16 fixed test questions: answer accuracy, how often it uses
+the right tool, clean tool calls, fallback rate and speed, per model option. To refresh it: GitHub > Actions tab >
+**Evaluate the AI** > Run workflow (no keys needed). Questions, checks and options are in `eval/README.md`.
 
 ## Model picker and daily limits
 

@@ -1,0 +1,127 @@
+# Collects EPA facilities for the companies in notebooks/dow-edgar-echo-demo/dow/companies.py
+# (SEC EDGAR + EPA ECHO + EPA GHGRP), rebuilds the AI search text, exports the website data and
+# commits it. The push redeploys the site.
+#
+# How to run: GitHub > Actions tab > "Refresh companies" > Run workflow > pick a company (or "all").
+# Big companies (ExxonMobil, Chevron) can take 30+ minutes; run them one at a time the first time.
+#
+# Needs one repo secret, SEC_USER_AGENT, like "Your Name you@example.com". SEC blocks requests
+# (HTTP 403) whose User-Agent has no contact email. Add it under Settings > Secrets and variables >
+# Actions > New repository secret.
+name: Refresh companies
+
+on:
+  workflow_dispatch:
+    inputs:
+      company:
+        description: "Which company to refresh ('all' skips companies refreshed in the last 7 days)"
+        type: choice
+        default: all
+        options:
+          - all
+          - dow
+          - exxonmobil
+          - conocophillips
+          - chevron
+          - shell
+          - marathon
+          - phillips66
+          - valero
+          - lyondellbasell
+          - formosa
+          - occidental
+      force:
+        description: "With 'all': refresh every company, even ones refreshed recently"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-companies
+  cancel-in-progress: false
+
+env:
+  DEMO: notebooks/dow-edgar-echo-demo
+  DB: notebooks/dow-edgar-echo-demo/out/tracker.duckdb
+
+jobs:
+  companies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Check the SEC_USER_AGENT secret
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          if ! printf '%s' "$SEC_USER_AGENT" | grep -q '@'; then
+            echo "::error::Add a repository secret named SEC_USER_AGENT, like 'Your Name you@example.com' (Settings > Secrets and variables > Actions). SEC rejects requests without a contact email."
+            exit 1
+          fi
+      - name: Install
+        run: pip install -r requirements.txt zipcodes
+
+      # Saved EPA search answers, so a re-run only downloads what is new or missing.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.DEMO }}/out/cache
+          key: echo-cache-${{ github.run_id }}
+          restore-keys: echo-cache-
+
+      - name: Start from today's Dow data (first run only)
+        run: |
+          if [ ! -f "$DB" ]; then
+            cd "$DEMO" && python -m dow.multi --db out/tracker.duckdb --import-legacy out/dow.duckdb
+          fi
+
+      - name: Collect ${{ inputs.company }}
+        id: collect
+        continue-on-error: true
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        working-directory: ${{ env.DEMO }}
+        run: |
+          if [ "${{ inputs.company }}" = "all" ]; then
+            python -m dow.multi --db out/tracker.duckdb --all ${{ inputs.force && '--fresh-days 0' || '' }}
+          else
+            python -m dow.multi --db out/tracker.duckdb --company "${{ inputs.company }}"
+          fi
+
+      - name: Rebuild AI search text and website data
+        run: |
+          python -m ingestion.build_db --db "$DB"
+          python web/scripts/export_data.py --db "$DB"
+
+      - name: Summary
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import duckdb, os
+          con = duckdb.connect(os.environ["DB"], read_only=True)
+          rows = con.execute("SELECT company, tier, facilities, penalties FROM company_summary ORDER BY company, tier").fetchall()
+          print("### Facilities per company and link confidence\n")
+          print("| Company | Link tier | Facilities | Penalties (agency-reported) |\n|---|---|---:|---:|")
+          for c, t, f, p in rows:
+              print(f"| {c} | {t} | {f} | ${p or 0:,.0f} |")
+          PY
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add "$DB" web/public/data/facilities.json web/public/data/chunks.json web/public/data/ex21.json web/public/data/meta.json
+          git diff --cached --quiet && echo "No change" && exit 0
+          git commit -m "Refresh company data (${{ inputs.company }})"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
+          git push
+
+      - name: Report companies that failed
+        if: steps.collect.outcome == 'failure'
+        run: |
+          echo "::error::At least one company failed. Open the 'Collect' step log and search for FAILED. Everything that worked was still saved."
+          exit 1

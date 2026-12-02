@@ -35,6 +35,13 @@ pytest                     # logic tests (synthetic fixtures, no network)
 
 ## More companies: `dow.multi`
 
+**Easiest way: no command line.** On GitHub open the **Actions** tab > **Refresh companies** >
+**Run workflow**, pick a company (or `all`) and click the green button. It collects the data, rebuilds
+the website files, commits them, and the site redeploys. Run ExxonMobil and Chevron on their own
+the first time; they are the biggest. The run's summary page shows facilities per company.
+
+To run it yourself instead:
+
 `dow/companies.py` lists the families the tracker follows: Dow, ExxonMobil, ConocoPhillips,
 Chevron, Shell (US), Marathon Petroleum, Phillips 66, Valero, LyondellBasell, Formosa Plastics (US)
 and Occidental/OxyChem. Add one by appending a `Company(...)` entry; look its CIK up on EDGAR.

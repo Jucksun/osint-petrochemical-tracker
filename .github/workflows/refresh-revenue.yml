@@ -1,7 +1,8 @@
 # Fetches parent-company revenue from SEC EDGAR XBRL and commits web/public/data/financials.json.
 # Run it from the Actions tab ("Run workflow"); it also runs monthly. The push redeploys the site.
-# Optional: add a repo secret SEC_USER_AGENT like "Your Project contact@example.com" (SEC asks for a
-# contact); without it a generic project User-Agent is used.
+# Needs one repo secret, SEC_USER_AGENT, like "Your Name you@example.com". SEC blocks requests
+# (HTTP 403) whose User-Agent has no contact email. Add it under Settings > Secrets and variables >
+# Actions > New repository secret. Refresh companies uses the same secret.
 name: Refresh revenue
 
 on:
@@ -25,6 +26,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check the SEC_USER_AGENT secret
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          if ! printf '%s' "$SEC_USER_AGENT" | grep -q '@'; then
+            echo "::error::Add a repository secret named SEC_USER_AGENT, like 'Your Name you@example.com' (Settings > Secrets and variables > Actions). SEC rejects requests without a contact email."
+            exit 1
+          fi
       - name: Fetch revenue from SEC XBRL
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}

@@ -48,8 +48,9 @@ The company is `facility.company` when set, otherwise `meta.company`. Ratios use
 1. Put this repo on GitHub (the `web/` folder must be in it) and push.
 2. Cloudflare dashboard > **Workers & Pages** > **Create** > **Import a repository** > pick the repo.
 3. Set **Root directory** to `web`. Leave Build command empty. Deploy command: `npx wrangler deploy`.
-   Non-production branch deploy command: `npx wrangler preview` (gives each PR its own preview link;
-   prefix both with `cd web && ` if the root directory is the repo root).
+   Non-production branch deploy command: `npx wrangler preview` (gives each PR its own preview link).
+   If Cloudflare runs that from the repo root instead, the root `wrangler.toml` handles it; it exists
+   only for previews and mirrors this folder's config (keep `CHAT_MODELS` in sync).
 4. Deploy. `wrangler.toml` already declares the Workers AI binding and the custom domain
    `petrochemicals.jacksonsobservatory.com`, so there is nothing else to configure.
 5. Open the site, then open `/api/health`. It should say `"ok":true` and `"facilities":292`.
@@ -74,7 +75,8 @@ python web/scripts/export_data.py --db notebooks/dow-edgar-echo-demo/out/dow.duc
 git add web/public/data && git commit -m "Refresh data" && git push
 ```
 
-For the multi-company tracker, pass `--db notebooks/dow-edgar-echo-demo/out/tracker.duckdb` instead
+The **Refresh companies** workflow (Actions tab > Run workflow) does all of this for the multi-company
+tracker and commits the result. For the multi-company tracker by hand, pass `--db notebooks/dow-edgar-echo-demo/out/tracker.duckdb` instead
 (see the demo README for `dow.multi`). The site then shows a company picker and the GHGRP tier; with
 the old Dow-only file it looks exactly as before.
 

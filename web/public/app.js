@@ -2,6 +2,7 @@ import { esc, renderMarkdown, safeImage, safeUrl } from "./render.js";
 import { finHtml } from "./ratio.js";
 import { actionHtml, extLink, repsHtml } from "./civic-view.js";
 import { ALL_TIERS, routeIntent } from "./intents.js";
+import { saveInvestigation } from "./investigation.js";
 
 const $ = (s) => document.querySelector(s);
 const TIER_COLOR = { ex21_exact: "#33ff66", ghgrp_parent: "#33ccff", ex21_prefix: "#ffb000", token_only: "#ff5555" };
@@ -101,7 +102,7 @@ function select(id, { fly = true } = {}) {
     ${row("Compliance", esc(f.status))}${row("Penalties", `${money(f.pen)} <span class="dim">(agency-reported)</span>`)}${row("Formal actions", f.actions)}
     ${row("Inspections", f.insp)}${row("Last inspection", esc(f.last_insp))}${row("Last penalty", esc(f.last_pen))}${row("Industry", esc(f.sic))}
     ${row("Position", f.lat == null ? "unmapped (no valid ZIP)" : f.geo === "zip" ? "approximate (ZIP centroid)" : "ECHO coordinates")}</table>
-    <div class="actions"><button class="btn" data-ask="${esc(f.id)}">Ask the analyst</button>${f.lat != null ? `<button class="btn" data-aerial="${esc(f.id)}">Aerial view</button>` : ""}</div>
+    <div class="actions"><button class="btn" data-investigate="${esc(f.id)}">Investigate</button><button class="btn" data-ask="${esc(f.id)}">Ask the analyst</button>${f.lat != null ? `<button class="btn" data-aerial="${esc(f.id)}">Aerial view</button>` : ""}</div>
     <div class="actions pdf"><span>PDF:</span><a class="btn" href="/print.html?id=${encodeURIComponent(f.id)}&style=flyer" target="_blank" rel="noopener">Flyer / handout</a><a class="btn" href="/print.html?id=${encodeURIComponent(f.id)}&style=data" target="_blank" rel="noopener">Data breakdown</a></div>
     <p>${link(f.echo_url, "EPA ECHO report")} ${f.ex21_url ? " · " + link(f.ex21_url, `SEC Exhibit 21 (${f.as_of})`) : ""}</p><div id="aerial"></div></div>
     <div class="pane" data-pane="reps" ${S.tab === "reps" ? "" : "hidden"}></div>
@@ -252,6 +253,68 @@ async function readStream(r, onEvent) {
   return done;
 }
 
+/* ---------- agentic investigation ---------- */
+// "investigate <facility or company>": the AI plans its lookups, runs them (shown live as a checklist),
+// may add follow-ups, then writes a cited report that can be saved as a PDF.
+const INVESTIGATE_RE = /^\s*(?:please\s+)?(?:investigate|run an? investigation (?:on|into|of)|investigation (?:on|into|of)|deep dive (?:on|into))\s*(.*)$/i;
+const STEP_ICON = { pending: "[ ]", running: "[~]", done: "[x]", failed: "[!]" };
+
+async function investigate(target) {
+  S.busy = true; $("#send").disabled = true;
+  const t0 = Date.now();
+  const m = addMsg("bot", 'ANALYST <span class="dim">(investigation)</span>', '<div class="inv-head"><span class="thinking">RESOLVING TARGET</span></div><ol class="inv-steps"></ol><div class="inv-report"></div>');
+  const head = m.querySelector(".inv-head"), list = m.querySelector(".inv-steps"), out = m.querySelector(".inv-report");
+  const steps = new Map();
+  let text = "";
+  const drawStep = (s) => {
+    let li = list.querySelector(`[data-n="${s.n}"]`);
+    if (!li) { li = document.createElement("li"); li.dataset.n = s.n; list.appendChild(li); }
+    li.className = `st-${s.state}`;
+    li.innerHTML = `<span class="ic">${STEP_ICON[s.state] || "[ ]"}</span> <b>${esc(s.tool)}</b>${s.followup ? ' <span class="dim">(AI follow-up)</span>' : ""} <span class="dim">${esc(s.why || "")}</span>` +
+      (s.summary ? `<div class="sum">&rarr; ${esc(s.summary)}</div>` : "");
+  };
+  try {
+    const r = await fetch("/api/investigate", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ target, screen: screen(), model: $("#model-pick").value || undefined }), signal: AbortSignal.timeout(150_000) })
+      .catch((e) => { throw new Error(e?.name === "TimeoutError" ? "The investigation took too long. Try again, or investigate a single facility." : "Could not reach the analyst. Check your connection."); });
+    let j;
+    if (!r.ok || !/ndjson/.test(r.headers.get("content-type") || "")) { j = await r.json().catch(() => ({})); throw new Error(j.error || `HTTP ${r.status}`); }
+    j = await readStream(r, (ev) => {
+      if (ev.type === "target") head.innerHTML = `<b>INVESTIGATING: ${esc(ev.name)}</b>${ev.id ? ` <span class="dim">(${esc(ev.id)})</span>` : ""} <span class="thinking">PLANNING</span>` +
+        (ev.others?.length ? `<div class="dim small">Also matched: ${ev.others.map((o) => `<button type="button" class="linkish" data-cmd="investigate ${esc(o.id)}">${esc(o.name)}</button>`).join(", ")}</div>` : "");
+      else if (ev.type === "plan") {
+        for (const s of ev.steps || []) { const x = { ...s, state: "pending", followup: !!ev.followup }; steps.set(s.n, x); drawStep(x); }
+        const w = head.querySelector(".thinking"); if (w) w.textContent = ev.followup ? "RUNNING FOLLOW-UPS" : `RUNNING ${steps.size} STEPS${ev.planned === false ? " (standard plan)" : ""}`;
+      } else if (ev.type === "step") { const x = steps.get(ev.n); if (x) { Object.assign(x, { state: ev.state, summary: ev.summary || x.summary }); drawStep(x); } }
+      else if (ev.type === "status") { const w = head.querySelector(".thinking"); if (w) w.textContent = String(ev.text || "").toUpperCase(); }
+      else if (ev.type === "delta") { text += ev.text; out.innerHTML = renderMarkdown(text, { sources: [] }); scroll(); }
+      else if (ev.type === "reset") { text = ""; out.innerHTML = ""; }
+      scroll();
+    });
+    const w = head.querySelector(".thinking"); if (w) w.remove();
+    if (j.model) $("#model").textContent = "MODEL: " + j.model.split("/").pop().toUpperCase();
+    m.querySelector(".who").innerHTML = `ANALYST <span class="dim">(investigation, ${((Date.now() - t0) / 1000).toFixed(1)}s${j.cached ? ", cached" : ""}${j.steps?.length ? `, ${j.steps.length} lookups` : ""})</span>`;
+    for (const s of j.steps || []) { steps.set(s.n, { ...s, state: s.ok ? "done" : "failed" }); drawStep(steps.get(s.n)); }
+    if (j.kind === "none") { list.remove(); head.innerHTML = ""; }
+    const facts = (j.facts || []).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+    out.innerHTML = (facts ? `<div class="inv-facts">${facts}</div>` : "") + renderMarkdown(j.report || "", { sources: j.sources || [] });
+    if (j.target) {
+      const key = saveInvestigation(j);
+      if (key) out.insertAdjacentHTML("beforeend", `<div class="att"><a class="filecard" href="/print.html?inv=${encodeURIComponent(key)}" target="_blank" rel="noopener">Investigation report (PDF): ${esc(j.target.name)}</a></div>`);
+    }
+    out.appendChild(attachments(j.actions, j.sources, [...(j.notice ? [j.notice] : []), ...(j.warnings || [])]));
+    runActions(j.actions);
+    if (j.target) S.history.push({ role: "user", content: `investigate ${target}` }, { role: "assistant", content: (j.report || "").slice(0, 1200) });
+    if ((S.models || []).some((o) => o.id === j.option && o.daily_limit)) loadModels();
+    scroll();
+  } catch (e) {
+    const w = head.querySelector(".thinking"); if (w) w.remove();
+    out.innerHTML = `<span class="err">ERR: ${esc(e.message)}</span>`;
+  } finally {
+    S.busy = false; $("#send").disabled = false; $("#prompt").focus();
+  }
+}
+
 async function send(text) {
   text = text.trim();
   if (!text || S.busy) return;
@@ -260,9 +323,11 @@ async function send(text) {
   const low = text.toLowerCase();
   if (low === "clear") { log().innerHTML = ""; return; }
   if (low === "help") {
-    addMsg("bot", "ANALYST", renderMarkdown("Ask anything about the facilities or the 10-K, or just tell me where to go. Instant commands (no AI wait):\n- `open <facility name or ID>` or `reps for <facility>` or `comment periods for <facility>`\n- `flyer for <facility>`, `data breakdown for this`, `aerial view of <facility>`\n- `show only Texas`, `filter by <company>`, `exact matches in Louisiana`, `clear filters`\n- `revenue vs fines`, `methodology`, `export csv`\n\nQuestions go to the AI analyst, which can also do all of the above:\n- Which Texas facilities have the most penalties?\n- What does the 10-K say about wastewater?\n- Who represents the plant with the most penalties, and can I comment on anything?\n\nCommands: `help`, `clear`."));
+    addMsg("bot", "ANALYST", renderMarkdown("Ask anything about the facilities or the 10-K, or just tell me where to go. Instant commands (no AI wait):\n- `open <facility name or ID>` or `reps for <facility>` or `comment periods for <facility>`\n- `flyer for <facility>`, `data breakdown for this`, `aerial view of <facility>`\n- `show only Texas`, `filter by <company>`, `exact matches in Louisiana`, `clear filters`\n- `revenue vs fines`, `methodology`, `export csv`\n\nAI investigation (the analyst plans its own lookups, runs them live, and writes a cited report you can save as a PDF):\n- `investigate <facility or company>`, for example `investigate Exxon Baytown refinery`, `investigate Dow`, or `investigate this`\n\nQuestions go to the AI analyst, which can also do all of the above:\n- Which Texas facilities have the most penalties?\n- What does the 10-K say about wastewater?\n- Who represents the plant with the most penalties, and can I comment on anything?\n\nCommands: `help`, `clear`."));
     return;
   }
+  const inv = INVESTIGATE_RE.exec(text);
+  if (inv) { await investigate(inv[1].trim() || "this"); return; }
   if (S.facs.length) {
     const hit = routeIntent(text, { facs: S.facs, byId: S.byId, meta: S.meta, sel: S.sel });
     if (hit) {
@@ -383,11 +448,13 @@ async function boot() {
     if (tb) showTab(tb.dataset.tab);
     if (ask) { const f = S.byId.get(ask.dataset.ask); send(`Give me a dossier on ${f.name} (RegistryID ${f.id}) and what we know about the link confidence.`); }
     if (ae) showAerial(S.byId.get(ae.dataset.aerial));
+    const iv = e.target.closest("[data-investigate]");
+    if (iv) send(`investigate ${iv.dataset.investigate}`);
   });
   log().addEventListener("click", (e) => {
     const b = e.target.closest(".maplink");
     if (b) applyHighlight(b.dataset.ids.split(","), b.dataset.label);
-    const s = e.target.closest(".suggest button");
+    const s = e.target.closest(".suggest button, button.linkish[data-cmd]");
     if (s) send(s.dataset.cmd || s.textContent);
   });
   $("#form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("#prompt").value; $("#prompt").value = ""; send(v); });
@@ -398,7 +465,10 @@ async function boot() {
 
   const c = S.meta.counts;
   const m = addMsg("bot", "SYSTEM", renderMarkdown(`**JACKSONOS V2.1 - PETROCHEM ANALYST**\nTracking ${c.facilities} EPA facilities linked to ${(S.meta.companies || []).length > 1 ? `${S.meta.companies.length} corporate families (${S.meta.companies.map((x) => x.name).join(", ")})` : `the ${S.meta.company} family`} through SEC filings and EPA parent-company reports (${c.mapped} on the map). Penalties are agency-reported and links are name matches, so confidence is shown everywhere. Type a question or pick one:`));
+  const demo = S.facs.some((f) => /BAYTOWN REFINERY/.test(f.name) && coKeys(f).includes("exxonmobil")) ? "Investigate Exxon's Baytown refinery"
+    : `Investigate ${(S.meta.companies || [])[0]?.name || S.meta.company}`;
   m.querySelector(".t").insertAdjacentHTML("beforeend", '<div class="suggest">' + [
+    demo,
     "Which facilities have the highest penalties, broken down by link tier?",
     "Show Michigan facilities on the map",
     "Who represents the facility with the most penalties?",

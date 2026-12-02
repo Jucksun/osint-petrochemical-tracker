@@ -21,5 +21,14 @@ CHAT_MODELS = "@cf/zai-org/glm-4.7-flash,@cf/qwen/qwen3-30b-a3b-fp8,@cf/meta/lla
 # Optional: name of an AI Gateway to route through (adds logs + caching). Leave empty to skip.
 AI_GATEWAY = ""
 
-# Branch builds run `wrangler preview`, which needs this block (it can stay empty).
+# Branch/PR builds run `wrangler preview`, which needs this block. Previews don't inherit
+# production bindings or vars, so the ones the Worker reads are repeated here. No routes:
+# previews get their own preview URL, never the production domain.
 [previews]
+
+[previews.ai]
+binding = "AI"
+
+[previews.vars]
+CHAT_MODELS = "@cf/zai-org/glm-4.7-flash,@cf/qwen/qwen3-30b-a3b-fp8,@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+AI_GATEWAY = ""

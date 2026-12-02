@@ -5,7 +5,10 @@ import { buildReport, gather, revenueRatio, duration, sortComments, fileName } f
 
 const facs = JSON.parse(await readFile(new URL("../public/data/facilities.json", import.meta.url), "utf8"));
 const meta = JSON.parse(await readFile(new URL("../public/data/meta.json", import.meta.url), "utf8"));
-const top = [...facs].sort((a, b) => b.pen - a.pen)[0];
+// The multi-company export has 11 families; these tests use the top Dow facility (revenue fixtures are Dow's).
+const isDow = (f) => (f.companies || [f.company || "dow"]).includes("dow");
+const top = [...facs].filter(isDow).sort((a, b) => b.pen - a.pen)[0];
+const dowTiers = ((meta.companies || []).find((c) => c.key === "dow") || meta).tiers;
 const TODAY = "2026-12-02";
 const R = (f, side = {}, style = "flyer") => buildReport(f, meta, side, { style, today: TODAY });
 
@@ -27,7 +30,7 @@ test("flyer leads with plain-language numbers and the link caveat", () => {
 
 test("data breakdown shows tier totals per tier and highlights the facility's tier", () => {
   const h = R(top, {}, "data");
-  for (const t of Object.values(meta.tiers)) assert.ok(h.includes("$" + t.penalties.toLocaleString("en-US")));
+  for (const t of Object.values(dowTiers)) assert.ok(h.includes("$" + t.penalties.toLocaleString("en-US")));
   assert.match(h, /never summed across tiers/); assert.match(h, /<tr class="hl">/);
 });
 

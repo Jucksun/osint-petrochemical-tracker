@@ -126,7 +126,7 @@ The PDF/handout export can also read static copies:
    `flyer for <facility>`, `data breakdown for this`, `aerial view of <facility>`, `show only Texas`,
    `filter by ExxonMobil`, `exact matches in LA`, `clear filters`, `revenue vs fines`, `methodology`,
    `export csv`. Real questions ("which", "how many", "compare"...) go to the AI. Type `help` on the site.
-2. **Fast model first.** `CHAT_MODELS` starts with non-reasoning models. Reasoning models (GLM-4.7-flash,
+2. **Fast model first.** `CHAT_MODELS` starts with non-reasoning models (Llama 3.3 70B "fast"). Reasoning models (GLM-4.7-flash,
    Qwen3) write hidden "thinking" before every reply, which made each answer take 20-60s. They are now a
    fallback only, and a model that has not started answering within 12s is skipped (it used to wait 25s).
 3. **Streaming.** The answer appears word by word as the model writes it, with a status line
@@ -143,6 +143,30 @@ action tab), `set_filters` (company, state, tiers, search), `open_panel` (Revenu
 `make_pdf` (flyer or data breakdown), `show_on_map`, `show_satellite`, `export_csv`, plus the data tools
 `representatives` and `comment_periods`. It also knows which facility and filters are on screen, so
 "make a flyer for this" works.
+
+### Sloppy tool calls
+
+Free models do not always follow the `<tool>{...}</tool>` format. Llama 4 Scout, for example, wrote
+`{"name:aggregate", "args:{group_by:facility", "limit":15}}` as plain text, so nothing ran. The agent now
+also reads bare JSON, broken JSON that names a real tool, and `tool_name(key=value)` calls. If a reply
+still has no usable call (or states facts without looking anything up), it asks the model once more in
+the exact format, then hands the question to the next model in `CHAT_MODELS`.
+
+## Model picker and daily limits
+
+The terminal has a model menu next to SEND. By default:
+
+| Option | Models | Limit |
+|---|---|---|
+| Fast (default) | `CHAT_MODELS` | none |
+| Thorough | GLM 4.7 Flash (thinks first: slower, better on multi-step questions), then `CHAT_MODELS` | 15 questions a day per visitor, 500 a day for the whole site |
+
+Over the limit, the question is still answered with Fast and a note says so; limits reset at midnight UTC.
+Counts live in Cloudflare's cache, so they are soft limits (per data centre) that need no setup.
+To change the options, set `MODEL_OPTIONS` in `wrangler.toml` (there is a commented example, including a
+paid `ext:` model with a small limit). Each option: `id`, `label`, `note`, `models` (tried in order, then
+`CHAT_MODELS` as fallback), `daily_limit` (per visitor), `site_daily_limit`, and for thinking models
+`max_tokens` and `round_seconds`.
 
 ## Change the AI model
 

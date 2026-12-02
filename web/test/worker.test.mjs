@@ -29,7 +29,7 @@ test.beforeEach(() => resetCache());
 test("health reports data counts", async () => {
   const r = await worker.fetch(new Request("https://x.test/api/health"), env(scripted()));
   const j = await r.json();
-  assert.equal(j.ok, true); assert.equal(j.facilities, 292);
+  assert.equal(j.ok, true); assert.equal(j.facilities, data.length);
 });
 
 test("agent runs a tool then answers; no warnings when numbers come from the tool", async () => {
@@ -288,4 +288,107 @@ test("first questions are answered from the cache the second time", async () => 
     await worker.fetch(post({ message: "texas please", history: [{ role: "user", content: "earlier" }] }), env(c));
     assert.equal(c.calls.length, 1, "follow-ups are never served from the cache");
   } finally { delete globalThis.caches; }
+});
+
+/* ---------- broken tool calls (Llama 4 Scout on the live site, 2026-12-02) ---------- */
+import { needsRetry } from "../src/agent.js";
+
+const SCOUT = `To evaluate facilities in terms of compliance, I'll need to consider metrics such as penalties, violations, and inspections. Let's use the \`aggregate\` tool to get an overview of facilities with the most and least penalties.
+
+{"name:aggregate", "args:{group_by:facility", "limit":15, "sort_by:penalties"}}
+{"name:aggregate", "args:{group_by:facility", "limit":15, "sort_by:penalties", "status:violation"}}
+
+Please wait for the results.`;
+
+test("the exact broken Llama 4 Scout output is read as two aggregate calls", () => {
+  assert.deepEqual(parseToolCalls(SCOUT), [
+    { name: "aggregate", args: { group_by: "facility", limit: 15, sort_by: "penalties" } },
+    { name: "aggregate", args: { group_by: "facility", limit: 15, sort_by: "penalties", status: "violation" } }]);
+  assert.equal(needsRetry(SCOUT), true);
+});
+
+test("other off-format calls: bare JSON, function style, python style; plain braces are ignored", () => {
+  assert.deepEqual(parseToolCalls('{"type": "function", "name": "find_facilities", "parameters": {"state": "TX"}}'), [{ name: "find_facilities", args: { state: "TX" } }]);
+  assert.deepEqual(parseToolCalls('{"function": {"name": "search_documents", "arguments": "{\\"query\\": \\"benzene\\"}"}}'), [{ name: "search_documents", args: { query: "benzene" } }]);
+  assert.deepEqual(parseToolCalls('find_facilities(state="TX", limit=3)'), [{ name: "find_facilities", args: { state: "TX", limit: 3 } }]);
+  assert.deepEqual(parseToolCalls('<tool>{"name":"aggregate","args":{"group_by":"state"}</tool>'), [{ name: "aggregate", args: { group_by: "state" } }], "missing brace inside tags");
+  assert.deepEqual(parseToolCalls("Totals {per tier} are shown, see find a facility."), []);
+  assert.equal(needsRetry("Hello! How can I help you today?"), false);
+  assert.equal(needsRetry("The records do not say."), false);
+});
+
+test("the broken output runs its tools end to end and the answer cites real records", async () => {
+  const ai = scripted(SCOUT, (m, input) => {
+    const results = input.messages.at(-1).content;
+    assert.match(results, /TOOL RESULTS/); assert.match(results, /Matched \d+ facilities/);
+    return { response: "Ranked by agency-reported penalties above." };
+  });
+  const r = await worker.fetch(post({ message: "Can you tell me the best and worst facilities in terms of compliance", stream: true }), env(ai));
+  const ev = await readNdjson(r);
+  const done = ev.at(-1);
+  assert.deepEqual(done.tools, ["aggregate", "aggregate"]);
+  assert.ok(!done.warnings.some((w) => /No records were consulted/.test(w)));
+  assert.ok(!ev.filter((e) => e.type === "delta").map((e) => e.text).join("").includes('"name'), "broken JSON never reached the visitor for good");
+  assert.ok(ev.some((e) => e.type === "reset") || !ev.some((e) => e.type === "delta" && /aggregate/.test(e.text)));
+});
+
+test("an unreadable tool attempt gets one format reminder, then the next model", async () => {
+  const garbage = 'One moment. {"name": ';
+  let nudge = "";
+  const ai = scripted("I will call find_facilities now, please wait.", (m, input) => { nudge = input.messages.at(-1).content; return { response: garbage }; },
+    tool("find_facilities", { state: "TX", limit: 1 }), "Done.");
+  const j = await (await worker.fetch(post({ message: "worst plants in Texas" }), env(ai))).json();
+  assert.equal(ai.calls[1].model, "m-one"); assert.match(nudge, /did not use the tool format/);
+  assert.equal(ai.calls[2].model, "m-two", "second failure moves to the next model");
+  assert.deepEqual(j.tools, ["find_facilities"]); assert.equal(j.answer, "Done.");
+});
+
+test("a facts-from-memory answer is retried so numbers come from tools", async () => {
+  const ai = scripted("Dow has 1,234 facilities with about $5 million in fines across the US, mostly in Texas and Louisiana.",
+    tool("aggregate", { group_by: "tier" }), "Per tier totals above.");
+  const j = await (await worker.fetch(post({ message: "how big is dow" }), env(ai))).json();
+  assert.deepEqual(j.tools, ["aggregate"]); assert.equal(j.answer, "Per tier totals above.");
+});
+
+/* ---------- model picker + daily limits ---------- */
+import { modelOptions, chainFor, resetQuotas } from "../src/models.js";
+
+test("model options: defaults, chains end with the free fallbacks, JSON override", async () => {
+  const e = { CHAT_MODELS: "m-one,m-two" };
+  const [fast, thorough] = modelOptions(e);
+  assert.deepEqual(chainFor(fast, e), ["m-one", "m-two"]);
+  assert.deepEqual(chainFor(thorough, e), ["@cf/zai-org/glm-4.7-flash", "m-one", "m-two"]);
+  assert.ok(thorough.daily_limit > 0); assert.equal(thorough.max_tokens, 2500);
+  const custom = modelOptions({ ...e, MODEL_OPTIONS: '[{"id":"fast","label":"Fast"},{"id":"pro","label":"Pro","models":["ext:big"],"daily_limit":3}]' });
+  assert.deepEqual(custom.map((o) => o.id), ["fast", "pro"]); assert.deepEqual(chainFor(custom[1], e), ["ext:big", "m-one", "m-two"]);
+  assert.equal(modelOptions({ MODEL_OPTIONS: "{nope" }).length, 2, "bad JSON falls back to defaults");
+  const r = await (await worker.fetch(new Request("https://x.test/api/models", { headers: { "cf-connecting-ip": "1.2.3.4" } }), env(scripted()))).json();
+  assert.deepEqual(r.options.map((o) => [o.id, o.remaining]), [["fast", null], ["thorough", 15]]);
+});
+
+test("the picked model is used first, and its daily limit falls back to the default with a notice", async () => {
+  resetQuotas();
+  const e = env(null, { MODEL_OPTIONS: '[{"id":"fast","label":"Fast"},{"id":"pro","label":"Pro","models":["m-pro"],"daily_limit":2}]' });
+  const ask = async () => {
+    const ai = scripted("The records do not say."); e.AI = ai;
+    const j = await (await worker.fetch(post({ message: "q", model: "pro" }, { "cf-connecting-ip": "9.9.9.9" }), e)).json();
+    return { j, model: ai.calls[0].model };
+  };
+  for (let i = 0; i < 2; i++) { const { j, model } = await ask(); assert.equal(model, "m-pro"); assert.equal(j.option, "pro"); assert.equal(j.notice, undefined); }
+  const { j, model } = await ask();
+  assert.equal(model, "m-one"); assert.equal(j.option, "fast"); assert.match(j.notice, /Daily limit reached for Pro \(2 questions a day\)/);
+  const other = scripted("The records do not say."); e.AI = other;
+  await worker.fetch(post({ message: "q", model: "pro" }, { "cf-connecting-ip": "8.8.8.8" }), e);
+  assert.equal(other.calls[0].model, "m-pro", "limits are per visitor");
+  const unknown = scripted("The records do not say."); e.AI = unknown;
+  await worker.fetch(post({ message: "q", model: "made-up" }), e);
+  assert.equal(unknown.calls[0].model, "m-one", "unknown choice uses the default");
+});
+
+test("a thinking model's hidden reasoning chunks keep it alive past the first-token timeout", async () => {
+  const chunks = (n) => new ReadableStream({ async start(c) {
+    for (let i = 0; i < n; i++) { await new Promise((r) => setTimeout(r, 60)); c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"reasoning_content":"hmm"}}]}\n\n')); }
+    c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Answer"}}]}\n\n')); c.close(); } });
+  const r = await chat({ AI: { run: async () => chunks(6) }, CHAT_MODELS: "thinker" }, [], { firstTokenMs: 150, onText: () => {} });
+  assert.equal(r.text, "Answer");
 });

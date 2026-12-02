@@ -2,6 +2,7 @@
 import { runAgent } from "./agent.js";
 import { civicFor } from "./civic.js";
 import { loadData } from "./data.js";
+import { chainFor, modelOptions, remaining, take } from "./models.js";
 import { facilitiesToCsv, filterFacilities } from "./tools.js";
 
 const json = (obj, status = 200, extra = {}) =>
@@ -32,8 +33,8 @@ function cleanHistory(h) {
 // Answers to the same first question (no history, nothing selected) are reused for an hour, so the
 // suggestion buttons and common questions come back instantly. The key changes with the data and models.
 const ANSWER_TTL = 3600;
-async function answerKey(url, env, data, message) {
-  const raw = `${env.CHAT_MODELS || ""}|${data.meta.generated_at || ""}|${message.toLowerCase().replace(/\s+/g, " ")}`;
+async function answerKey(url, chain, data, message) {
+  const raw = `${chain.join(",")}|${data.meta.generated_at || ""}|${message.toLowerCase().replace(/\s+/g, " ")}`;
   const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw)))].map((b) => b.toString(16).padStart(2, "0")).join("");
   return new Request(`${url.origin}/api/_answer/${hash}`);
 }
@@ -52,22 +53,36 @@ async function chat(req, env, url, exec) {
   let data;
   try { data = await loadData(env, req.url); } catch (e) { return json({ error: "Data files could not be loaded.", detail: String(e?.message || e).slice(0, 300) }, 500); }
   const civic = (f) => cachedCivic(f, data, env, url, exec);
+  // Model picker: the visitor's choice, or the default (first) option. Over its daily limit, the
+  // question still gets answered with the default and a notice says why.
+  const ip = req.headers.get("cf-connecting-ip") || "anon";
+  const options = modelOptions(env);
+  let option = options.find((o) => o.id === body.model) || options[0], notice = "";
   const cache = globalThis.caches?.default;
   const cacheable = cache && !history.length && !(screen && (screen.selected || screen.q || screen.company || screen.state));
-  const key = cacheable ? await answerKey(url, env, data, message) : null;
-  const hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
+  let key = cacheable ? await answerKey(url, chainFor(option, env), data, message) : null;
+  let hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
+  if (!hit && option !== options[0] && !(await take(option, ip, url.origin))) {
+    notice = `Daily limit reached for ${option.label} (${option.daily_limit || option.site_daily_limit} questions a day). Answered with ${options[0].label} instead; it resets at midnight UTC.`;
+    option = options[0];
+    key = cacheable ? await answerKey(url, chainFor(option, env), data, message) : null;
+    hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
+  }
+  const models = chainFor(option, env);
+  const extra = { option: option.id, ...(notice ? { notice } : {}) };
+  const run = { civic, screen, models, maxTokens: option.max_tokens, roundMs: option.round_seconds * 1000 };
   const save = (result) => {
-    if (!key || result.warnings?.length || !result.tools?.length) return;
+    if (notice || !key || result.warnings?.length || !result.tools?.length) return;
     const put = cache.put(key, new Response(JSON.stringify({ ...result, cached: true }), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${ANSWER_TTL}` } }));
     exec?.waitUntil ? exec.waitUntil(put.catch(() => {})) : put.catch(() => {});
   };
 
   if (body.stream !== true) {
-    if (hit) return json(hit);
+    if (hit) return json({ ...hit, ...extra });
     try {
-      const result = await runAgent(env, data, history, message, { civic, screen });
+      const result = await runAgent(env, data, history, message, run);
       save(result);
-      return json(result);
+      return json({ ...result, ...extra });
     } catch (e) {
       console.error("chat failed", e?.message);
       return json({ error: "The AI service is unavailable right now. The map and tables still work.", detail: String(e?.message || e).slice(0, 400) }, 502);
@@ -80,10 +95,10 @@ async function chat(req, env, url, exec) {
   const emit = (ev) => w.write(enc.encode(JSON.stringify(ev) + "\n")).catch(() => {});
   const work = (async () => {
     try {
-      if (hit) { await emit({ type: "done", ...hit }); return; }
-      const result = await runAgent(env, data, history, message, { emit, civic, screen });
+      if (hit) { await emit({ type: "done", ...hit, ...extra }); return; }
+      const result = await runAgent(env, data, history, message, { ...run, emit });
       save(result);
-      await emit({ type: "done", ...result });
+      await emit({ type: "done", ...result, ...extra });
     } catch (e) {
       console.error("chat failed", e?.message);
       await emit({ type: "error", error: "The AI service is unavailable right now. The map and tables still work.", detail: String(e?.message || e).slice(0, 400) });
@@ -135,6 +150,12 @@ export default {
     const url = new URL(req.url);
     try {
       if (url.pathname === "/api/chat") return req.method === "POST" ? await chat(req, env, url, ctx) : json({ error: "Use POST." }, 405, { allow: "POST" });
+      if (url.pathname === "/api/models") {
+        const ip = req.headers.get("cf-connecting-ip") || "anon";
+        const options = await Promise.all(modelOptions(env).map(async (o) => ({ id: o.id, label: o.label, note: o.note, daily_limit: o.daily_limit || null,
+          remaining: await remaining(o, ip, url.origin), models: chainFor(o, env).slice(0, 1) })));
+        return json({ options });
+      }
       if (url.pathname === "/api/civic") return await civic(req, env, url, ctx);
       if (url.pathname === "/api/export.csv") return await csv(req, env, url);
       if (url.pathname === "/api/health") { const d = await loadData(env, req.url); return json({ ok: true, ...d.meta.counts, models: env.CHAT_MODELS, ai_binding: !!env.AI,

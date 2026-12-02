@@ -9,7 +9,10 @@
 
 // Fast, non-reasoning models first. Reasoning ("thinking") models such as GLM-4.7-flash spend most of
 // their time writing hidden thoughts before the first visible word, so they are only a fallback.
-export const DEFAULT_MODELS = "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/mistralai/mistral-small-3.1-24b-instruct,@cf/zai-org/glm-4.7-flash";
+// Llama 4 Scout was first until it turned out to write broken tool calls on the live site; Llama 3.3 70B
+// "fast" follows the text tool format more reliably and is still a non-reasoning model.
+export const DEFAULT_MODELS = "@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/meta/llama-4-scout-17b-16e-instruct,@cf/zai-org/glm-4.7-flash";
+export const modelList = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
 
 export function extractText(res) {
   if (res == null) return "";
@@ -58,7 +61,9 @@ export async function* sseText(stream) {
         if (!line.startsWith("data:")) continue;
         const data = line.slice(5).trim();
         if (!data || data === "[DONE]") continue;
-        try { const t = deltaText(JSON.parse(data)); if (t) yield t; } catch { /* partial or non-JSON line */ }
+        // Yield "" for chunks with no visible text (e.g. hidden reasoning) so a thinking model counts as alive.
+        let j; try { j = JSON.parse(data); } catch { continue; /* partial or non-JSON line */ }
+        yield deltaText(j);
       }
     }
   } finally { reader.releaseLock?.(); }
@@ -88,8 +93,10 @@ async function callProvider(env, model, messages, { maxTokens, stream }) {
  * onText(piece) is called as text streams in (raw, may include <think> or <tool> tags).
  * firstTokenMs: give up on a model that has sent nothing by then and try the next one.
  */
-export async function chat(env, messages, { maxTokens = 800, timeoutMs = 25_000, firstTokenMs = 12_000, onText } = {}) {
-  const models = String(env.CHAT_MODELS || DEFAULT_MODELS).split(",").map((s) => s.trim()).filter(Boolean);
+export async function chat(env, messages, { maxTokens = 800, timeoutMs = 25_000, firstTokenMs = 12_000, onText, models: chain, exclude } = {}) {
+  const all = chain && chain.length ? chain : modelList(env.CHAT_MODELS || DEFAULT_MODELS);
+  // exclude: models that already gave an unusable reply for this question. Never exclude every model.
+  const models = exclude && exclude.size && all.some((m) => !exclude.has(m)) ? all.filter((m) => !exclude.has(m)) : all;
   const errors = [];
   const started = Date.now();
   for (const model of models) {
@@ -111,7 +118,7 @@ export async function chat(env, messages, { maxTokens = 800, timeoutMs = 25_000,
             const r = await step;
             firstPiece.clear();
             if (r.done) break;
-            got += r.value; onText?.(r.value);
+            if (r.value) { got += r.value; onText?.(r.value); }
             step = Promise.race([it.next(), total.p]);
           }
         } finally { firstPiece.clear(); }

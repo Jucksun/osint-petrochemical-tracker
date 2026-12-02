@@ -1,7 +1,15 @@
-// Calls Workers AI with a model fallback chain. Written to tolerate the different response shapes
+// Chat client with a model fallback chain and streaming. Tolerates the different response shapes
 // Workers AI models return, so swapping models in wrangler.toml needs no code change.
+//
+// Providers (pick per entry in CHAT_MODELS):
+//   "@cf/..."        Cloudflare Workers AI through the AI binding. Free tier, no key.
+//   "ext:<model>"    Any OpenAI-compatible /chat/completions API (a paid model later). Needs the
+//                    LLM_API_BASE var (e.g. https://api.openai.com/v1) and the LLM_API_KEY secret.
+// To upgrade later, put "ext:<model>" first in CHAT_MODELS and keep a free @cf model after it as fallback.
 
-const DEFAULT_MODELS = "@cf/zai-org/glm-4.7-flash,@cf/qwen/qwen3-30b-a3b-fp8,@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+// Fast, non-reasoning models first. Reasoning ("thinking") models such as GLM-4.7-flash spend most of
+// their time writing hidden thoughts before the first visible word, so they are only a fallback.
+export const DEFAULT_MODELS = "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/mistralai/mistral-small-3.1-24b-instruct,@cf/zai-org/glm-4.7-flash";
 
 export function extractText(res) {
   if (res == null) return "";
@@ -18,28 +26,107 @@ export function extractText(res) {
   return "";
 }
 
+// Text in one streamed chunk. Workers AI native models send {response}, OpenAI-style ones send
+// {choices:[{delta:{content}}]}. Hidden reasoning (reasoning_content) is ignored on purpose.
+export function deltaText(j) {
+  if (!j || typeof j !== "object") return "";
+  if (typeof j.response === "string") return j.response;
+  const d = j.choices?.[0]?.delta ?? j.choices?.[0];
+  if (typeof d?.content === "string") return d.content;
+  if (typeof d?.text === "string") return d.text;
+  return "";
+}
+
 export function clean(text) {
   return text.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<think>[\s\S]*$/i, "").trim();
 }
 
-// Give up on a model that has not answered in time and try the next one.
-function withTimeout(promise, ms, label) {
-  let t;
-  const timer = new Promise((_, reject) => { t = setTimeout(() => reject(new Error(`timed out after ${Math.round(ms / 1000)}s`)), ms); });
-  return Promise.race([promise, timer]).finally(() => clearTimeout(t));
+// Yields text pieces from a server-sent-events byte stream.
+export async function* sseText(stream) {
+  const reader = stream.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === "[DONE]") continue;
+        try { const t = deltaText(JSON.parse(data)); if (t) yield t; } catch { /* partial or non-JSON line */ }
+      }
+    }
+  } finally { reader.releaseLock?.(); }
 }
 
-export async function chat(env, messages, { maxTokens = 1200, timeoutMs = 25_000 } = {}) {
-  const models = String(env.CHAT_MODELS || DEFAULT_MODELS).split(",").map((s) => s.trim()).filter(Boolean);
+function timeout(ms, what) {
+  let t;
+  const p = new Promise((_, reject) => { t = setTimeout(() => reject(new Error(`${what} after ${Math.round(ms / 1000)}s`)), ms); });
+  return { p, clear: () => clearTimeout(t) };
+}
+
+async function callProvider(env, model, messages, { maxTokens, stream }) {
+  if (model.startsWith("ext:")) {
+    if (!env.LLM_API_BASE || !env.LLM_API_KEY) throw new Error("LLM_API_BASE or LLM_API_KEY is not set");
+    const res = await fetch(`${String(env.LLM_API_BASE).replace(/\/$/, "")}/chat/completions`, {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.LLM_API_KEY}` },
+      body: JSON.stringify({ model: model.slice(4), messages, max_tokens: maxTokens, temperature: 0.1, stream }) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return stream ? res.body : res.json();
+  }
   const opts = env.AI_GATEWAY ? { gateway: { id: env.AI_GATEWAY } } : undefined;
+  return env.AI.run(model, { messages, max_tokens: maxTokens, temperature: 0.1, ...(stream ? { stream: true } : {}) }, opts);
+}
+
+/**
+ * One model turn. Tries each model in CHAT_MODELS until one starts answering.
+ * onText(piece) is called as text streams in (raw, may include <think> or <tool> tags).
+ * firstTokenMs: give up on a model that has sent nothing by then and try the next one.
+ */
+export async function chat(env, messages, { maxTokens = 800, timeoutMs = 25_000, firstTokenMs = 12_000, onText } = {}) {
+  const models = String(env.CHAT_MODELS || DEFAULT_MODELS).split(",").map((s) => s.trim()).filter(Boolean);
   const errors = [];
+  const started = Date.now();
   for (const model of models) {
+    const left = timeoutMs - (Date.now() - started);
+    if (left < 1500) { errors.push(`${model}: skipped, out of time`); continue; }
+    let got = "";
+    const total = timeout(left, "timed out");
     try {
-      const res = await withTimeout(env.AI.run(model, { messages, max_tokens: maxTokens, temperature: 0.1 }, opts), timeoutMs);
-      const text = clean(extractText(res));
+      const first = timeout(Math.min(firstTokenMs, left), "no reply");
+      let res;
+      try { res = await Promise.race([callProvider(env, model, messages, { maxTokens, stream: !!onText }), first.p, total.p]); }
+      finally { first.clear(); }
+      if (res && typeof res.getReader === "function") {
+        const it = sseText(res);
+        const firstPiece = timeout(Math.min(firstTokenMs, timeoutMs - (Date.now() - started)), "no reply");
+        let step = Promise.race([it.next(), firstPiece.p, total.p]);
+        try {
+          for (;;) {
+            const r = await step;
+            firstPiece.clear();
+            if (r.done) break;
+            got += r.value; onText?.(r.value);
+            step = Promise.race([it.next(), total.p]);
+          }
+        } finally { firstPiece.clear(); }
+      } else {
+        got = extractText(res);
+        if (got) onText?.(got);
+      }
+      total.clear();
+      const text = clean(got);
       if (text) return { text, model };
       errors.push(`${model}: empty response`);
     } catch (e) {
+      total.clear();
+      // Once text has reached the visitor, switching models would mix two answers.
+      if (got) { const text = clean(got); if (text) return { text, model, partial: true }; }
       errors.push(`${model}: ${e?.message || e}`);
     }
   }

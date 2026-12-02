@@ -1,12 +1,14 @@
 import { esc, renderMarkdown, safeImage, safeUrl } from "./render.js";
 import { finHtml } from "./ratio.js";
 import { actionHtml, extLink, repsHtml } from "./civic-view.js";
+import { ALL_TIERS, routeIntent } from "./intents.js";
 
 const $ = (s) => document.querySelector(s);
 const TIER_COLOR = { ex21_exact: "#33ff66", ghgrp_parent: "#33ccff", ex21_prefix: "#ffb000", token_only: "#ff5555" };
 const TIER_LABEL = { ex21_exact: "exact", ghgrp_parent: "GHGRP parent", ex21_prefix: "prefix", token_only: "token only" };
 const money = (n) => "$" + Math.round(n || 0).toLocaleString("en-US");
-const S = { facs: [], byId: new Map(), meta: null, fin: null, map: null, ready: false, tiers: new Set(["ex21_exact", "ghgrp_parent", "ex21_prefix"]),
+const DEFAULT_TIERS = ["ex21_exact", "ghgrp_parent", "ex21_prefix"];
+const S = { facs: [], byId: new Map(), meta: null, fin: null, map: null, ready: false, tiers: new Set(DEFAULT_TIERS),
   company: "", state: "", q: "", sel: null, tab: "overview", civic: new Map(), hi: [], history: [], busy: false, cmds: [], ci: -1 };
 
 /* ---------- data + filters ---------- (test deploy : 1) */
@@ -111,6 +113,18 @@ function select(id, { fly = true } = {}) {
 
 const aerial = (f) => { const d = 0.05, dy = d * 420 / 640;
   return `https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/export?bbox=${f.lon - d},${f.lat - dy},${f.lon + d},${f.lat + dy}&bboxSR=4326&imageSR=4326&size=640,420&format=jpg&f=image`; };
+function showAerial(f) {
+  const box = $("#aerial"), u = f && f.lat != null && safeImage(aerial(f));
+  if (!box || !u) return;
+  box.innerHTML = `<img alt="Aerial view near ${esc(f.name)}" src="${esc(u)}" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('[image failed to load]'))"><div class="dim">Around the ZIP centroid; approximate. Imagery: Esri, Maxar, Earthstar Geographics</div>`;
+}
+
+function showTab(tab) {
+  S.tab = ["overview", "reps", "action"].includes(tab) ? tab : "overview";
+  document.querySelectorAll("#dossier [data-tab]").forEach((b) => { const on = b.dataset.tab === S.tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  document.querySelectorAll("#dossier [data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== S.tab; });
+  if (S.tab !== "overview" && S.sel) loadCivic(S.byId.get(S.sel));
+}
 
 /* ---------- representatives + take action ---------- */
 const civicFoot = (c) => (c.notes || []).map((n) => `<div class="note">! ${esc(n)}</div>`).join("") +
@@ -153,6 +167,8 @@ function attachments(actions, sources, warnings) {
       att.appendChild(b);
     } else if (a.type === "link" && safeUrl(a.url)) {
       att.insertAdjacentHTML("beforeend", `<a class="chip" href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener noreferrer">${esc(a.title || a.url)}</a>`);
+    } else if (a.type === "pdf" && safeUrl(a.url)) {
+      att.insertAdjacentHTML("beforeend", `<a class="filecard" href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener">Open ${a.style === "data" ? "data breakdown" : "flyer"} (PDF): ${esc(S.byId.get(a.id)?.name || a.id)}</a>`);
     } else if (a.type === "file" && safeUrl(a.url)) {
       att.insertAdjacentHTML("beforeend", `<a class="filecard" href="${esc(safeUrl(a.url))}" download="${esc(a.name || "file.csv")}">${esc(a.name || "file")} (${+a.rows || 0} rows)</a>`);
     } else if (a.type === "image" && safeImage(a.url)) {
@@ -178,16 +194,62 @@ function attachments(actions, sources, warnings) {
   return wrap;
 }
 
-function reveal(el, text, sources) {
-  const done = () => { el.innerHTML = renderMarkdown(text, { sources }); scroll(); };
-  if (text.length > 1400 || matchMedia("(prefers-reduced-motion: reduce)").matches) { done(); return Promise.resolve(); }
-  return new Promise((res) => {
-    let n = 0;
-    const id = setInterval(() => {
-      n += 10;
-      if (n >= text.length) { clearInterval(id); done(); res(); } else { el.innerHTML = renderMarkdown(text.slice(0, n), { sources }); scroll(); }
-    }, 14);
-  });
+/* ---------- page actions (shared by instant navigation and the AI) ---------- */
+function fitVisible() {
+  const fs = visible().filter((f) => f.lat != null);
+  if (!S.ready || !fs.length || !window.maplibregl) return;
+  const b = new maplibregl.LngLatBounds();
+  fs.forEach((f) => b.extend([f.lon, f.lat]));
+  S.map.fitBounds(b, { padding: 50, maxZoom: 8, duration: 800 });
+}
+
+function applyFilter(a) {
+  if (a.clear) { S.company = ""; S.state = ""; S.q = ""; S.tiers = new Set(DEFAULT_TIERS); }
+  if (a.company != null) S.company = String(a.company);
+  if (a.state != null) S.state = String(a.state).toUpperCase();
+  if (Array.isArray(a.tiers) && a.tiers.length) S.tiers = new Set(a.tiers.filter((t) => ALL_TIERS.includes(t)));
+  if (a.q != null) S.q = String(a.q);
+  S.hi = []; setHiFilter([]); $("#btn-clear-hi").classList.add("hidden");
+  $("#company").value = S.company; $("#state").value = S.state; $("#q").value = S.q;
+  drawTiers(); refresh();
+  if (a.fit) fitVisible();
+}
+
+// Runs what the AI or the instant router asked for. userGesture: popups (the PDF tab) are allowed.
+function runActions(actions, { userGesture = false } = {}) {
+  let mapDone = false;
+  for (const a of actions || []) {
+    if (a.type === "filter") applyFilter(a);
+    else if (a.type === "open" && S.byId.has(String(a.id))) { S.tab = ["reps", "action"].includes(a.tab) ? a.tab : "overview"; select(a.id); }
+    else if (a.type === "aerial" && S.byId.has(String(a.id))) { if (S.sel !== String(a.id) || S.tab !== "overview") { S.tab = "overview"; select(a.id); } showAerial(S.byId.get(String(a.id))); }
+    else if (a.type === "panel") { if (a.panel === "methodology") $("#method").showModal(); else openFin(); }
+    else if (a.type === "pdf" && userGesture && safeUrl(a.url)) { try { window.open(safeUrl(a.url), "_blank", "noopener"); } catch { /* popup blocked: the button is still there */ } }
+    else if (a.type === "csv_visible") csvOfVisible();
+    else if (a.type === "map" && Array.isArray(a.ids) && !mapDone) { applyHighlight(a.ids, a.label); mapDone = true; }
+  }
+}
+
+const screen = () => ({ selected: S.sel, tab: S.tab, company: S.company, state: S.state, q: S.q });
+
+// Reads the Worker's newline-delimited JSON stream: status, delta (answer text as it is written), reset, done, error.
+async function readStream(r, onEvent) {
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = "", done = null;
+  for (;;) {
+    const { value, done: end } = await reader.read();
+    if (end) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line) continue;
+      let ev; try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.type === "done") done = ev; else if (ev.type === "error") throw new Error(ev.error || "The analyst failed.");
+      else onEvent(ev);
+    }
+  }
+  if (!done) throw new Error("The analyst stopped before finishing. Try again.");
+  return done;
 }
 
 async function send(text) {
@@ -198,26 +260,48 @@ async function send(text) {
   const low = text.toLowerCase();
   if (low === "clear") { log().innerHTML = ""; return; }
   if (low === "help") {
-    addMsg("bot", "ANALYST", renderMarkdown("Ask anything about the Dow-linked facilities or the 10-K. Examples:\n- Which Texas facilities have the most penalties?\n- Show Michigan facilities on the map\n- Give me an aerial view and dossier for a facility by name\n- What does the 10-K say about wastewater?\n- Export the exact-match facilities as CSV\n\nCommands: `help`, `clear`. The AI can place map highlights, show images, link sources and create files."));
+    addMsg("bot", "ANALYST", renderMarkdown("Ask anything about the facilities or the 10-K, or just tell me where to go. Instant commands (no AI wait):\n- `open <facility name or ID>` or `reps for <facility>` or `comment periods for <facility>`\n- `flyer for <facility>`, `data breakdown for this`, `aerial view of <facility>`\n- `show only Texas`, `filter by <company>`, `exact matches in Louisiana`, `clear filters`\n- `revenue vs fines`, `methodology`, `export csv`\n\nQuestions go to the AI analyst, which can also do all of the above:\n- Which Texas facilities have the most penalties?\n- What does the 10-K say about wastewater?\n- Who represents the plant with the most penalties, and can I comment on anything?\n\nCommands: `help`, `clear`."));
     return;
+  }
+  if (S.facs.length) {
+    const hit = routeIntent(text, { facs: S.facs, byId: S.byId, meta: S.meta, sel: S.sel });
+    if (hit) {
+      const m = addMsg("bot", 'ANALYST <span class="dim">(instant)</span>', renderMarkdown(hit.reply));
+      if (hit.choices?.length) m.querySelector(".t").insertAdjacentHTML("beforeend", '<div class="suggest">' + hit.choices.map((c) => `<button type="button" data-cmd="${esc(c.command)}">${esc(c.label)}</button>`).join("") + "</div>");
+      m.querySelector(".t").appendChild(attachments(hit.actions.filter((a) => a.type === "pdf"), [], []));
+      runActions(hit.actions, { userGesture: true });
+      scroll();
+      return;
+    }
   }
   S.busy = true; $("#send").disabled = true;
   const t0 = Date.now();
   const wait = addMsg("bot", "ANALYST", '<span class="thinking">PROCESSING</span>');
+  let live = null, liveText = "";
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message: text, history: S.history.slice(-6) }), signal: AbortSignal.timeout(90_000) })
+      body: JSON.stringify({ message: text, history: S.history.slice(-6), screen: screen(), stream: true }), signal: AbortSignal.timeout(90_000) })
       .catch((e) => { throw new Error(e?.name === "TimeoutError" ? "The analyst took too long to answer. Try again or ask a narrower question." : "Could not reach the analyst. Check your connection."); });
-    const j = await r.json().catch(() => ({}));
+    let j;
+    if (!r.ok || !/ndjson/.test(r.headers.get("content-type") || "")) {
+      j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    } else {
+      j = await readStream(r, (ev) => {
+        if (ev.type === "status") { const w = wait.querySelector(".thinking"); if (w) w.textContent = `PROCESSING: ${String(ev.text || "").toUpperCase()}`; }
+        else if (ev.type === "delta") {
+          if (!live) { wait.querySelector(".t").innerHTML = ""; live = wait.querySelector(".t"); }
+          liveText += ev.text; live.innerHTML = renderMarkdown(liveText, { sources: [] }); scroll();
+        } else if (ev.type === "reset") { liveText = ""; if (live) live.innerHTML = '<span class="thinking">PROCESSING</span>'; live = null; }
+      });
+    }
     wait.remove();
-    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
     if (j.model) $("#model").textContent = "MODEL: " + j.model.split("/").pop().toUpperCase();
-    const m = addMsg("bot", `ANALYST <span class="dim">(${((Date.now() - t0) / 1000).toFixed(1)}s${j.tools?.length ? ", tools: " + esc([...new Set(j.tools)].join(", ")) : ""})</span>`, "");
+    const m = addMsg("bot", `ANALYST <span class="dim">(${((Date.now() - t0) / 1000).toFixed(1)}s${j.cached ? ", cached" : ""}${j.tools?.length ? ", tools: " + esc([...new Set(j.tools)].join(", ")) : ""})</span>`, "");
     const body = m.querySelector(".t");
-    await reveal(body, j.answer || "", j.sources || []);
+    body.innerHTML = renderMarkdown(j.answer || "", { sources: j.sources || [] });
     body.appendChild(attachments(j.actions, j.sources, j.warnings));
-    const first = (j.actions || []).find((a) => a.type === "map" && Array.isArray(a.ids));
-    if (first) applyHighlight(first.ids, first.label);
+    runActions(j.actions);
     S.history.push({ role: "user", content: text }, { role: "assistant", content: (j.answer || "").slice(0, 1200) });
     scroll();
   } catch (e) {
@@ -280,21 +364,15 @@ async function boot() {
   $("#fin-close").addEventListener("click", () => $("#fin").close());
   $("#dossier").addEventListener("click", (e) => {
     const ask = e.target.closest("[data-ask]"), ae = e.target.closest("[data-aerial]"), tb = e.target.closest("[data-tab]");
-    if (tb) {
-      S.tab = tb.dataset.tab;
-      document.querySelectorAll("#dossier [data-tab]").forEach((b) => { b.classList.toggle("on", b === tb); b.setAttribute("aria-selected", b === tb); });
-      document.querySelectorAll("#dossier [data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== S.tab; });
-      if (S.tab !== "overview") loadCivic(S.byId.get(S.sel));
-    }
+    if (tb) showTab(tb.dataset.tab);
     if (ask) { const f = S.byId.get(ask.dataset.ask); send(`Give me a dossier on ${f.name} (RegistryID ${f.id}) and what we know about the link confidence.`); }
-    if (ae) { const f = S.byId.get(ae.dataset.aerial), u = safeImage(aerial(f));
-      $("#aerial").innerHTML = `<img alt="Aerial view near ${esc(f.name)}" src="${esc(u)}" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('[image failed to load]'))"><div class="dim">Around the ZIP centroid; approximate. Imagery: Esri, Maxar, Earthstar Geographics</div>`; }
+    if (ae) showAerial(S.byId.get(ae.dataset.aerial));
   });
   log().addEventListener("click", (e) => {
     const b = e.target.closest(".maplink");
     if (b) applyHighlight(b.dataset.ids.split(","), b.dataset.label);
     const s = e.target.closest(".suggest button");
-    if (s) send(s.textContent);
+    if (s) send(s.dataset.cmd || s.textContent);
   });
   $("#form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("#prompt").value; $("#prompt").value = ""; send(v); });
   $("#prompt").addEventListener("keydown", (e) => {
@@ -307,6 +385,7 @@ async function boot() {
   m.querySelector(".t").insertAdjacentHTML("beforeend", '<div class="suggest">' + [
     "Which facilities have the highest penalties, broken down by link tier?",
     "Show Michigan facilities on the map",
+    "Who represents the facility with the most penalties?",
     "What does the 10-K say about environmental proceedings?",
     `Which token_only matches look unrelated to ${(S.meta.companies || [])[0]?.name || S.meta.company}?`,
     `How do ${(S.meta.companies || [])[0]?.name || S.meta.company}'s fines compare to its revenue?`,

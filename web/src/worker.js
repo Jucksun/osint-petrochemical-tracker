@@ -29,7 +29,16 @@ function cleanHistory(h) {
     .slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }));
 }
 
-async function chat(req, env, url) {
+// Answers to the same first question (no history, nothing selected) are reused for an hour, so the
+// suggestion buttons and common questions come back instantly. The key changes with the data and models.
+const ANSWER_TTL = 3600;
+async function answerKey(url, env, data, message) {
+  const raw = `${env.CHAT_MODELS || ""}|${data.meta.generated_at || ""}|${message.toLowerCase().replace(/\s+/g, " ")}`;
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return new Request(`${url.origin}/api/_answer/${hash}`);
+}
+
+async function chat(req, env, url, exec) {
   if (!sameOrigin(req, url)) return json({ error: "Cross-origin requests are not allowed." }, 403);
   if (limited(req.headers.get("cf-connecting-ip") || "anon")) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
   const raw = await req.text();
@@ -38,13 +47,50 @@ async function chat(req, env, url) {
   try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON." }, 400); }
   const message = typeof body.message === "string" ? body.message.trim().slice(0, 800) : "";
   if (!message) return json({ error: "Empty message." }, 400);
-  try {
-    const data = await loadData(env, req.url);
-    return json(await runAgent(env, data, cleanHistory(body.history), message));
-  } catch (e) {
-    console.error("chat failed", e?.message);
-    return json({ error: "The AI service is unavailable right now. The map and tables still work.", detail: String(e?.message || e).slice(0, 400) }, 502);
+  const history = cleanHistory(body.history);
+  const screen = body.screen && typeof body.screen === "object" ? body.screen : null;
+  let data;
+  try { data = await loadData(env, req.url); } catch (e) { return json({ error: "Data files could not be loaded.", detail: String(e?.message || e).slice(0, 300) }, 500); }
+  const civic = (f) => cachedCivic(f, data, env, url, exec);
+  const cache = globalThis.caches?.default;
+  const cacheable = cache && !history.length && !(screen && (screen.selected || screen.q || screen.company || screen.state));
+  const key = cacheable ? await answerKey(url, env, data, message) : null;
+  const hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
+  const save = (result) => {
+    if (!key || result.warnings?.length || !result.tools?.length) return;
+    const put = cache.put(key, new Response(JSON.stringify({ ...result, cached: true }), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${ANSWER_TTL}` } }));
+    exec?.waitUntil ? exec.waitUntil(put.catch(() => {})) : put.catch(() => {});
+  };
+
+  if (body.stream !== true) {
+    if (hit) return json(hit);
+    try {
+      const result = await runAgent(env, data, history, message, { civic, screen });
+      save(result);
+      return json(result);
+    } catch (e) {
+      console.error("chat failed", e?.message);
+      return json({ error: "The AI service is unavailable right now. The map and tables still work.", detail: String(e?.message || e).slice(0, 400) }, 502);
+    }
   }
+
+  // Streaming: newline-delimited JSON events, so the visitor sees progress and the answer as it is written.
+  const { readable, writable } = new TransformStream();
+  const w = writable.getWriter(), enc = new TextEncoder();
+  const emit = (ev) => w.write(enc.encode(JSON.stringify(ev) + "\n")).catch(() => {});
+  const work = (async () => {
+    try {
+      if (hit) { await emit({ type: "done", ...hit }); return; }
+      const result = await runAgent(env, data, history, message, { emit, civic, screen });
+      save(result);
+      await emit({ type: "done", ...result });
+    } catch (e) {
+      console.error("chat failed", e?.message);
+      await emit({ type: "error", error: "The AI service is unavailable right now. The map and tables still work.", detail: String(e?.message || e).slice(0, 400) });
+    } finally { await w.close().catch(() => {}); }
+  })();
+  exec?.waitUntil?.(work);
+  return new Response(readable, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
 }
 
 async function csv(req, env, url) {
@@ -58,27 +104,37 @@ async function csv(req, env, url) {
 
 // Representatives + open comment periods for one facility. Cached at the edge for 6 hours because the
 // upstream sources (Census, congress-legislators, Federal Register) are free public services.
-async function civic(req, env, url, ctx) {
+// Shared by the dossier tabs and the analyst's representatives / comment_periods tools.
+const civicKey = (url, id) => new Request(`${url.origin}/api/civic?id=${id}`);
+async function cachedCivic(f, data, env, url, exec) {
+  const cache = globalThis.caches?.default;
+  const key = civicKey(url, f.id);
+  if (cache) { const hit = await cache.match(key).catch(() => null); if (hit) return hit.json(); }
+  const body = await civicFor(f, data.meta, env);
+  if (cache) {
+    const put = cache.put(key, json(body, 200, { "cache-control": "public, max-age=21600" })).catch(() => {});
+    exec?.waitUntil ? exec.waitUntil(put) : await put;
+  }
+  return body;
+}
+
+async function civic(req, env, url, exec) {
   const id = String(url.searchParams.get("id") || "").trim();
   if (!/^\d{6,15}$/.test(id)) return json({ error: "Pass ?id=<RegistryID>." }, 400);
   const cache = globalThis.caches?.default;
-  const key = new Request(`${url.origin}/api/civic?id=${id}`);
-  if (cache) { const hit = await cache.match(key); if (hit) return hit; }
+  if (cache) { const hit = await cache.match(civicKey(url, id)); if (hit) return hit; }
   if (limited("civic:" + (req.headers.get("cf-connecting-ip") || "anon"), Date.now(), 40)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
   const data = await loadData(env, req.url);
   const f = data.byId.get(id);
   if (!f) return json({ error: "Unknown facility." }, 404);
-  const body = await civicFor(f, data.meta, env);
-  const res = json(body, 200, { "cache-control": "public, max-age=21600" });
-  if (cache) { const put = cache.put(key, res.clone()); ctx?.waitUntil ? ctx.waitUntil(put) : await put; }
-  return res;
+  return json(await cachedCivic(f, data, env, url, exec), 200, { "cache-control": "public, max-age=21600" });
 }
 
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
-      if (url.pathname === "/api/chat") return req.method === "POST" ? await chat(req, env, url) : json({ error: "Use POST." }, 405, { allow: "POST" });
+      if (url.pathname === "/api/chat") return req.method === "POST" ? await chat(req, env, url, ctx) : json({ error: "Use POST." }, 405, { allow: "POST" });
       if (url.pathname === "/api/civic") return await civic(req, env, url, ctx);
       if (url.pathname === "/api/export.csv") return await csv(req, env, url);
       if (url.pathname === "/api/health") { const d = await loadData(env, req.url); return json({ ok: true, ...d.meta.counts, models: env.CHAT_MODELS, ai_binding: !!env.AI,

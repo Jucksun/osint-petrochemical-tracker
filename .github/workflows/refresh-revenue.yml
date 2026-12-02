@@ -1,7 +1,8 @@
 # Fetches parent-company revenue from SEC EDGAR XBRL and commits web/public/data/financials.json.
 # Run it from the Actions tab ("Run workflow"); it also runs monthly. The push redeploys the site.
-# Optional: add a repo secret SEC_USER_AGENT like "Your Project contact@example.com" (SEC asks for a
-# contact); without it a generic project User-Agent is used.
+# SEC blocks requests whose User-Agent has no contact address (HTTP 403). Without a SEC_USER_AGENT
+# repo secret, the workflow uses "osint-petrochemical-tracker <owner>@users.noreply.github.com".
+# Optional: add a repo secret SEC_USER_AGENT like "Your Project contact@example.com" to use your own.
 name: Refresh revenue
 
 on:
@@ -27,7 +28,7 @@ jobs:
           python-version: "3.12"
       - name: Fetch revenue from SEC XBRL
         env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || format('osint-petrochemical-tracker {0}@users.noreply.github.com', github.repository_owner) }}
         run: python -m ingestion.revenue ${{ inputs.all && '--all' || '' }}
       - name: Commit if changed
         run: |

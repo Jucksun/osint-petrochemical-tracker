@@ -27,13 +27,16 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "web" / "public" / "data"
-DEFAULT_UA = "osint-petrochemical-tracker revenue collector (github.com/Jucksun/osint-petrochemical-tracker)"
+# SEC answers 403 to a User-Agent with no contact address, so the default has one (a GitHub
+# no-reply address that receives nothing). Set SEC_USER_AGENT to use your own contact instead.
+DEFAULT_UA = "osint-petrochemical-tracker Jucksun@users.noreply.github.com"
 COMPANYFACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 
 # Parent key (facility "company" field, same keys as dow/companies.py) -> ultimate parent's SEC registrant.
@@ -139,11 +142,21 @@ def summarize(parent: str, facts: dict, years: int = WINDOW_YEARS, name: str | N
     }
 
 
-def fetch_facts(cik: int, ua: str) -> dict:
+def fetch_facts(cik: int, ua: str, tries: int = 3) -> dict:
     req = urllib.request.Request(COMPANYFACTS.format(cik=cik), headers={"User-Agent": ua, "Accept": "application/json"})
-    time.sleep(0.2)  # SEC fair-access limit is 10 requests/second
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    for attempt in range(tries):
+        time.sleep(0.2 + 2 * attempt)  # SEC fair-access limit is 10 requests/second; back off on retries
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise
+            if attempt == tries - 1:
+                if e.code == 403:
+                    raise RuntimeError(f"SEC refused the request (403). User-Agent was {ua!r}; SEC wants "
+                                       "'Name contact@domain'. Set SEC_USER_AGENT to that form.") from e
+                raise
 
 
 def parents_in_data(data_dir: Path) -> list[str]:

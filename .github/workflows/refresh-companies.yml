@@ -5,8 +5,9 @@
 # How to run: GitHub > Actions tab > "Refresh companies" > Run workflow > pick a company (or "all").
 # Big companies (ExxonMobil, Chevron) can take 30+ minutes; run them one at a time the first time.
 #
-# Optional: add a repo secret SEC_USER_AGENT like "Your Project contact@example.com" (SEC asks for a
-# contact); without it a generic project User-Agent is used.
+# SEC blocks requests whose User-Agent has no contact address (HTTP 403). Without a SEC_USER_AGENT
+# repo secret, the workflow uses "osint-petrochemical-tracker <owner>@users.noreply.github.com".
+# Optional: add a repo secret SEC_USER_AGENT like "Your Project contact@example.com" to use your own.
 name: Refresh companies
 
 on:
@@ -75,7 +76,7 @@ jobs:
         id: collect
         continue-on-error: true
         env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || 'osint-petrochemical-tracker (github.com/Jucksun/osint-petrochemical-tracker)' }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || format('osint-petrochemical-tracker {0}@users.noreply.github.com', github.repository_owner) }}
         working-directory: ${{ env.DEMO }}
         run: |
           if [ "${{ inputs.company }}" = "all" ]; then

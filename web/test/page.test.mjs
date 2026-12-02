@@ -42,8 +42,9 @@ async function makePage(replies) {
     return new Response(await readFile(path.join(PUB, u.pathname)));
   };
   const render = (await readFile(path.join(PUB, "render.js"), "utf8")).replace(/^export /gm, "");
-  const app = (await readFile(path.join(PUB, "app.js"), "utf8")).replace(/^import .*$/m, "");
-  w.eval(render + "\n" + app);
+  const ratio = (await readFile(path.join(PUB, "ratio.js"), "utf8")).replace(/^import .*$/gm, "").replace(/^export /gm, "");
+  const app = (await readFile(path.join(PUB, "app.js"), "utf8")).replace(/^import .*$/gm, "");
+  w.eval(render + "\n" + ratio + "\n" + app);
   const until = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error("timeout waiting for UI"); };
   const ask = (text) => { w.document.querySelector("#prompt").value = text; w.document.querySelector("#form").dispatchEvent(new w.Event("submit", { cancelable: true, bubbles: true })); };
   await until(() => w.document.querySelector(".suggest button"));
@@ -109,4 +110,12 @@ test("help and clear commands work without calling the AI", { skip }, async () =
   const { d, until, ask } = await makePage([]);
   ask("help"); await until(() => /Commands:/.test(d.querySelector("#log").textContent));
   ask("clear"); await until(() => d.querySelector("#log").children.length === 0);
+});
+
+test("revenue vs fines dialog opens and explains missing data", { skip }, async () => {
+  const { d, w, until } = await makePage([]);
+  d.querySelector("#btn-fin").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  assert.equal(d.querySelector("#fin").open, true);
+  await until(() => !/Loading/.test(d.querySelector("#fin-body").textContent));
+  assert.match(d.querySelector("#fin-body").textContent, /not been collected|FY\d{4}-FY\d{4}/);
 });

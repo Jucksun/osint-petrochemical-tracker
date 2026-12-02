@@ -1,0 +1,39 @@
+# Fetches parent-company revenue from SEC EDGAR XBRL and commits web/public/data/financials.json.
+# Run it from the Actions tab ("Run workflow"); it also runs monthly. The push redeploys the site.
+# Optional: add a repo secret SEC_USER_AGENT like "Your Project contact@example.com" (SEC asks for a
+# contact); without it a generic project User-Agent is used.
+name: Refresh revenue
+
+on:
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Fetch every parent in ingestion/revenue.py, not just those in the facility data"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 6 3 * *"
+
+permissions:
+  contents: write
+
+jobs:
+  revenue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch revenue from SEC XBRL
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python -m ingestion.revenue ${{ inputs.all && '--all' || '' }}
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add web/public/data/financials.json
+          git diff --cached --quiet && echo "No change" && exit 0
+          git commit -m "Refresh SEC revenue data"
+          git push

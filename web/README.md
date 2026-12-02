@@ -47,6 +47,18 @@ python web/scripts/export_data.py --db notebooks/dow-edgar-echo-demo/out/dow.duc
 git add web/public/data && git commit -m "Refresh data" && git push
 ```
 
+## Revenue vs fines
+
+`data/financials.json` holds each parent company's revenue from SEC EDGAR XBRL company facts (latest
+5 fiscal years, ultimate parent only), keyed by the facility `company` key (`dow`, `exxonmobil`, ...).
+The "Revenue vs fines" menu item and the analyst's `revenue_vs_fines` tool compare it with ECHO
+penalties (formal actions in the last 5 years), one row per link tier. To refresh it:
+
+- GitHub: Actions tab > **Refresh revenue** > Run workflow (also runs monthly), or
+- locally: `SEC_USER_AGENT="Project name contact@example.com" python -m ingestion.revenue`
+
+Add a parent's SEC CIK to `PARENTS` in `ingestion/revenue.py` when a new company is tracked.
+
 ## Change the AI model
 
 Edit `CHAT_MODELS` in `wrangler.toml` (comma-separated; first that answers wins; the rest are fallbacks).

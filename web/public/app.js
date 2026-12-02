@@ -92,6 +92,7 @@ function select(id, { fly = true } = {}) {
     ${row("Inspections", f.insp)}${row("Last inspection", esc(f.last_insp))}${row("Last penalty", esc(f.last_pen))}${row("Industry", esc(f.sic))}
     ${row("Position", f.lat == null ? "unmapped (no valid ZIP)" : f.geo === "zip" ? "approximate (ZIP centroid)" : "ECHO coordinates")}</table>
     <div class="actions"><button class="btn" data-ask="${esc(f.id)}">Ask the analyst</button>${f.lat != null ? `<button class="btn" data-aerial="${esc(f.id)}">Aerial view</button>` : ""}</div>
+    <div class="actions pdf"><span>PDF:</span><a class="btn" href="/print.html?id=${encodeURIComponent(f.id)}&style=flyer" target="_blank" rel="noopener">Flyer / handout</a><a class="btn" href="/print.html?id=${encodeURIComponent(f.id)}&style=data" target="_blank" rel="noopener">Data breakdown</a></div>
     <p>${link(f.echo_url, "EPA ECHO report")} ${f.ex21_url ? " · " + link(f.ex21_url, `SEC Exhibit 21 (${f.as_of})`) : ""}</p><div id="aerial"></div>`;
   document.querySelectorAll("#list li").forEach((li) => li.classList.toggle("sel", li.dataset.id === f.id));
   if (fly && S.ready && f.lat != null) S.map.flyTo({ center: [f.lon, f.lat], zoom: 9, duration: 800 });

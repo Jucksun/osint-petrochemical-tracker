@@ -91,6 +91,8 @@ figure.shot figcaption{font-size:11px;padding:4px 6px;color:#9fe}
 b.g,b.a,b.r{padding:0 4px}
 .alert{background:#ffffe1;border:1px solid #000;padding:3px 6px;margin:6px 0;font-size:12px}
 .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.actions.pdf{align-items:center;margin-top:6px}
+.actions a.btn{text-decoration:none}
 #dossier img{max-width:100%;margin-top:6px;border:2px solid var(--dk)}
 dialog{border:0;padding:0;background:none;max-width:min(560px,94vw)}
 dialog::backdrop{background:rgba(0,0,0,.5)}

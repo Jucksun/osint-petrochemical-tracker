@@ -50,7 +50,8 @@ python web/scripts/export_data.py --db notebooks/dow-edgar-echo-demo/out/dow.duc
 git add web/public/data && git commit -m "Refresh data" && git push
 ```
 
-For the multi-company tracker, pass `--db notebooks/dow-edgar-echo-demo/out/tracker.duckdb` instead
+The **Refresh companies** workflow (Actions tab > Run workflow) does all of this for the multi-company
+tracker and commits the result. For the multi-company tracker by hand, pass `--db notebooks/dow-edgar-echo-demo/out/tracker.duckdb` instead
 (see the demo README for `dow.multi`). The site then shows a company picker and the GHGRP tier; with
 the old Dow-only file it looks exactly as before.
 

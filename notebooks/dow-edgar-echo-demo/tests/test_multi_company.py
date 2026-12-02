@@ -196,3 +196,12 @@ def test_wrong_cik_stops_that_company(tmp_path, offline):
     multi.save_registry(con)
     with pytest.raises(RuntimeError, match="do not look like"):
         multi.run_company(con, bad, args(tmp_path))
+
+
+def test_workflow_menu_matches_registry():
+    """The "Refresh companies" Run-workflow menu must list exactly the companies in companies.py."""
+    yaml = pytest.importorskip("yaml")
+    wf = yaml.safe_load((REPO / ".github" / "workflows" / "refresh-companies.yml").read_text())
+    on = wf.get("on") or wf.get(True)  # YAML 1.1 reads the key `on` as True
+    options = on["workflow_dispatch"]["inputs"]["company"]["options"]
+    assert options == ["all", *COMPANIES], "Update the options list in refresh-companies.yml"

@@ -1,11 +1,12 @@
 import { esc, renderMarkdown, safeImage, safeUrl } from "./render.js";
+import { finHtml } from "./ratio.js";
 import { actionHtml, extLink, repsHtml } from "./civic-view.js";
 
 const $ = (s) => document.querySelector(s);
 const TIER_COLOR = { ex21_exact: "#33ff66", ex21_prefix: "#ffb000", token_only: "#ff5555" };
 const TIER_LABEL = { ex21_exact: "exact", ex21_prefix: "prefix", token_only: "token only" };
 const money = (n) => "$" + Math.round(n || 0).toLocaleString("en-US");
-const S = { facs: [], byId: new Map(), meta: null, map: null, ready: false, tiers: new Set(["ex21_exact", "ex21_prefix"]),
+const S = { facs: [], byId: new Map(), meta: null, fin: null, map: null, ready: false, tiers: new Set(["ex21_exact", "ex21_prefix"]),
   state: "", q: "", sel: null, tab: "overview", civic: new Map(), hi: [], history: [], busy: false, cmds: [], ci: -1 };
 
 /* ---------- data + filters ---------- (test deploy : 1) */
@@ -233,6 +234,13 @@ function csvOfVisible() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+/* ---------- revenue vs fines ---------- */
+async function openFin() {
+  $("#fin").showModal();
+  if (S.fin === null) S.fin = await fetch("/data/financials.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  $("#fin-body").innerHTML = finHtml(S.fin, S.facs, S.meta);
+}
+
 /* ---------- wiring ---------- */
 async function boot() {
   try {
@@ -258,6 +266,8 @@ async function boot() {
   $("#btn-clear-hi").addEventListener("click", () => { S.hi = []; $("#btn-clear-hi").classList.add("hidden"); setHiFilter([]); refresh(); });
   $("#btn-method").addEventListener("click", () => $("#method").showModal());
   $("#method-close").addEventListener("click", () => $("#method").close());
+  $("#btn-fin").addEventListener("click", openFin);
+  $("#fin-close").addEventListener("click", () => $("#fin").close());
   $("#dossier").addEventListener("click", (e) => {
     const ask = e.target.closest("[data-ask]"), ae = e.target.closest("[data-aerial]"), tb = e.target.closest("[data-tab]");
     if (tb) {
@@ -289,6 +299,7 @@ async function boot() {
     "Show Michigan facilities on the map",
     "What does the 10-K say about environmental proceedings?",
     "Which token_only matches look unrelated to Dow?",
+    "How do Dow's fines compare to its revenue?",
     "Export the exact-match facilities as CSV"].map((q) => `<button type="button">${esc(q)}</button>`).join("") + "</div>");
 }
 boot();

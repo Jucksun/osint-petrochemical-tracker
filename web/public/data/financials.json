@@ -117,6 +117,1185 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178820000007/0001751788-20-000007-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T20:46:25+00:00"
+  "fetched_at": "2026-12-02T21:46:38+00:00"
+ },
+ "chevron": {
+  "parent": "chevron",
+  "name": "Chevron",
+  "sec_name": "Chevron Corp",
+  "cik": 93410,
+  "revenue_usd": 189031000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341026000078/0000093410-26-000078-index.htm",
+  "source_title": "Chevron Corp 10-K (fiscal year ending 2025-12-31), XBRL Revenues",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000093410.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 1001489000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 189031000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-26-000078",
+    "filed": "2026-02-24",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341026000078/0000093410-26-000078-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 202792000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-26-000078",
+    "filed": "2026-02-24",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341026000078/0000093410-26-000078-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 200949000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-26-000078",
+    "filed": "2026-02-24",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341026000078/0000093410-26-000078-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 246252000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-25-000009",
+    "filed": "2025-02-21",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341025000009/0000093410-25-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 162465000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-24-000013",
+    "filed": "2024-02-26",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341024000013/0000093410-24-000013-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 94692000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-23-000009",
+    "filed": "2023-02-23",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341023000009/0000093410-23-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 146516000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-22-000019",
+    "filed": "2022-02-24",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341022000019/0000093410-22-000019-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 166339000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-21-000009",
+    "filed": "2021-02-25",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341021000009/0000093410-21-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 141722000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-20-000010",
+    "filed": "2020-02-21",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341020000010/0000093410-20-000010-index.htm"
+   },
+   {
+    "fiscal_year": 2016,
+    "period_start": "2016-01-01",
+    "period_end": "2016-12-31",
+    "revenue_usd": 114472000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000093410-19-000008",
+    "filed": "2019-02-22",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341019000008/0000093410-19-000008-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T21:46:37+00:00"
+ },
+ "conocophillips": {
+  "parent": "conocophillips",
+  "name": "ConocoPhillips",
+  "sec_name": "ConocoPhillips",
+  "cik": 1163165,
+  "revenue_usd": 58944000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000116316526000009/0001163165-26-000009-index.htm",
+  "source_title": "ConocoPhillips 10-K (fiscal year ending 2025-12-31), XBRL Revenues",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001163165.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 294152000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 58944000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001163165-26-000009",
+    "filed": "2026-02-17",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000116316526000009/0001163165-26-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 54745000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001163165-26-000009",
+    "filed": "2026-02-17",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000116316526000009/0001163165-26-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 56141000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001163165-26-000009",
+    "filed": "2026-02-17",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000116316526000009/0001163165-26-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 78494000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001163165-25-000012",
+    "filed": "2025-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000116316525000012/0001163165-25-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 45828000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001163165-24-000010",
+    "filed": "2024-02-15",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000116316524000010/0001163165-24-000010-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 18784000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001163165-23-000006",
+    "filed": "2023-02-16",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000116316523000006/0001163165-23-000006-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 36670000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001562762-22-000031",
+    "filed": "2022-02-17",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000156276222000031/0001562762-22-000031-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 38727000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001562762-21-000027",
+    "filed": "2021-02-16",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000156276221000027/0001562762-21-000027-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 32584000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001193125-20-039954",
+    "filed": "2020-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000119312520039954/0001193125-20-039954-index.htm"
+   },
+   {
+    "fiscal_year": 2016,
+    "period_start": "2016-01-01",
+    "period_end": "2016-12-31",
+    "revenue_usd": 24360000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001193125-19-043841",
+    "filed": "2019-02-19",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000119312519043841/0001193125-19-043841-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T21:46:38+00:00"
+ },
+ "exxonmobil": {
+  "parent": "exxonmobil",
+  "name": "ExxonMobil",
+  "sec_name": "Exxon Mobil Corporation",
+  "cik": 34088,
+  "revenue_usd": 332238000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/0000034088-26-000045-index.htm",
+  "source_title": "Exxon Mobil Corporation 10-K (fiscal year ending 2025-12-31), XBRL Revenues",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000034088.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 1725725000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 332238000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-26-000045",
+    "filed": "2026-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/0000034088-26-000045-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 349585000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-26-000045",
+    "filed": "2026-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/0000034088-26-000045-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 344582000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-26-000045",
+    "filed": "2026-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/0000034088-26-000045-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 413680000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-25-000010",
+    "filed": "2025-02-19",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408825000010/0000034088-25-000010-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 285640000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-24-000018",
+    "filed": "2024-02-28",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408824000018/0000034088-24-000018-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 181502000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-23-000020",
+    "filed": "2023-02-22",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408823000020/0000034088-23-000020-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 264938000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-22-000011",
+    "filed": "2022-02-23",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408822000011/0000034088-22-000011-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 290212000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-21-000012",
+    "filed": "2021-02-24",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408821000012/0000034088-21-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 244363000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-20-000016",
+    "filed": "2020-02-26",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408820000016/0000034088-20-000016-index.htm"
+   },
+   {
+    "fiscal_year": 2016,
+    "period_start": "2016-01-01",
+    "period_end": "2016-12-31",
+    "revenue_usd": 200628000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000034088-19-000010",
+    "filed": "2019-02-27",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408819000010/0000034088-19-000010-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T21:46:39+00:00"
+ },
+ "lyondellbasell": {
+  "parent": "lyondellbasell",
+  "name": "LyondellBasell",
+  "sec_name": "LYONDELLBASELL INDUSTRIES N.V.",
+  "cik": 1489393,
+  "revenue_usd": 30153000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939326000012/0001489393-26-000012-index.htm",
+  "source_title": "LYONDELLBASELL INDUSTRIES N.V. 10-K (fiscal year ending 2025-12-31), XBRL Revenues",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001489393.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 193507000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 30153000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-26-000012",
+    "filed": "2026-02-20",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939326000012/0001489393-26-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 33394000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-26-000012",
+    "filed": "2026-02-20",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939326000012/0001489393-26-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 33336000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-26-000012",
+    "filed": "2026-02-20",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939326000012/0001489393-26-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 50451000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-25-000008",
+    "filed": "2025-02-27",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939325000008/0001489393-25-000008-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 46173000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-24-000012",
+    "filed": "2024-02-22",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939324000012/0001489393-24-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 27753000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-23-000006",
+    "filed": "2023-02-23",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939323000006/0001489393-23-000006-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 34727000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-22-000009",
+    "filed": "2022-02-24",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939322000009/0001489393-22-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 39004000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-21-000007",
+    "filed": "2021-02-25",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939321000007/0001489393-21-000007-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 34484000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-20-000009",
+    "filed": "2020-02-20",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939320000009/0001489393-20-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2016,
+    "period_start": "2016-01-01",
+    "period_end": "2016-12-31",
+    "revenue_usd": 29183000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001489393-19-000011",
+    "filed": "2019-02-21",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939319000011/0001489393-19-000011-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T21:46:39+00:00"
+ },
+ "marathon": {
+  "parent": "marathon",
+  "name": "Marathon Petroleum",
+  "sec_name": "Marathon Petroleum Corporation",
+  "cik": 1510295,
+  "revenue_usd": 132699000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029526000009/0001510295-26-000009-index.htm",
+  "source_title": "Marathon Petroleum Corporation 10-K (fiscal year ending 2025-12-31), XBRL RevenueFromContractWithCustomerExcludingAssessedTax",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001510295.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 717378000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 132699000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-26-000009",
+    "filed": "2026-02-26",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029526000009/0001510295-26-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 138864000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-26-000009",
+    "filed": "2026-02-26",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029526000009/0001510295-26-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 148379000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-26-000009",
+    "filed": "2026-02-26",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029526000009/0001510295-26-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 177453000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-25-000012",
+    "filed": "2025-02-27",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029525000012/0001510295-25-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 119983000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-24-000015",
+    "filed": "2024-02-28",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029524000015/0001510295-24-000015-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 69779000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-23-000012",
+    "filed": "2023-02-23",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029523000012/0001510295-23-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 111148000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-22-000011",
+    "filed": "2022-02-24",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029522000011/0001510295-22-000011-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 86086000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-21-000027",
+    "filed": "2021-02-26",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029521000027/0001510295-21-000027-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 74733000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-20-000006",
+    "filed": "2020-02-28",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029520000006/0001510295-20-000006-index.htm"
+   },
+   {
+    "fiscal_year": 2016,
+    "period_start": "2016-01-01",
+    "period_end": "2016-12-31",
+    "revenue_usd": 63277000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001510295-19-000014",
+    "filed": "2019-02-28",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029519000014/0001510295-19-000014-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T21:46:40+00:00"
+ },
+ "occidental": {
+  "parent": "occidental",
+  "name": "Occidental",
+  "sec_name": "OCCIDENTAL PETROLEUM CORPORATION",
+  "cik": 797468,
+  "revenue_usd": 21593000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000162828026009059/0001628280-26-009059-index.htm",
+  "source_title": "OCCIDENTAL PETROLEUM CORPORATION 10-K (fiscal year ending 2025-12-31), XBRL Revenues",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000797468.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 129358000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 21593000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001628280-26-009059",
+    "filed": "2026-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000162828026009059/0001628280-26-009059-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 22019000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001628280-26-009059",
+    "filed": "2026-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000162828026009059/0001628280-26-009059-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 23156000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0001628280-26-009059",
+    "filed": "2026-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000162828026009059/0001628280-26-009059-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 36634000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000797468-25-000029",
+    "filed": "2025-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000079746825000029/0000797468-25-000029-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 25956000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000797468-24-000034",
+    "filed": "2024-02-14",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000079746824000034/0000797468-24-000034-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 17809000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K/A",
+    "accession": "0000797468-23-000031",
+    "filed": "2023-05-09",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000079746823000031/0000797468-23-000031-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 20911000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000797468-22-000008",
+    "filed": "2022-02-24",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000079746822000008/0000797468-22-000008-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 17824000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000797468-21-000009",
+    "filed": "2021-02-26",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000079746821000009/0000797468-21-000009-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 12508000000,
+    "xbrl_tag": "Revenues",
+    "form": "10-K",
+    "accession": "0000797468-20-000004",
+    "filed": "2020-02-28",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000079746820000004/0000797468-20-000004-index.htm"
+   },
+   {
+    "fiscal_year": 2016,
+    "period_start": "2016-01-01",
+    "period_end": "2016-12-31",
+    "revenue_usd": 10090000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0000797468-19-000004",
+    "filed": "2019-02-21",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000079746819000004/0000797468-19-000004-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T21:46:40+00:00"
+ },
+ "phillips66": {
+  "parent": "phillips66",
+  "name": "Phillips 66",
+  "sec_name": "Phillips 66",
+  "cik": 1534701,
+  "revenue_usd": 132376000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470126000006/0001534701-26-000006-index.htm",
+  "source_title": "Phillips 66 10-K (fiscal year ending 2025-12-31), XBRL RevenueFromContractWithCustomerExcludingAssessedTax",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001534701.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 704394000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 132376000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-26-000006",
+    "filed": "2026-02-20",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470126000006/0001534701-26-000006-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 143153000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-26-000006",
+    "filed": "2026-02-20",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470126000006/0001534701-26-000006-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 147399000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-26-000006",
+    "filed": "2026-02-20",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470126000006/0001534701-26-000006-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 169990000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-25-000074",
+    "filed": "2025-02-21",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470125000074/0001534701-25-000074-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 111476000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-24-000078",
+    "filed": "2024-02-21",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470124000078/0001534701-24-000078-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 64129000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-23-000053",
+    "filed": "2023-02-22",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470123000053/0001534701-23-000053-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 107293000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-22-000078",
+    "filed": "2022-02-18",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470122000078/0001534701-22-000078-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 111461000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-21-000074",
+    "filed": "2021-02-24",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470121000074/0001534701-21-000074-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 102354000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-20-000070",
+    "filed": "2020-02-21",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470120000070/0001534701-20-000070-index.htm"
+   },
+   {
+    "fiscal_year": 2016,
+    "period_start": "2016-01-01",
+    "period_end": "2016-12-31",
+    "revenue_usd": 84279000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001534701-19-000063",
+    "filed": "2019-02-22",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470119000063/0001534701-19-000063-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T21:46:41+00:00"
+ },
+ "shell": {
+  "parent": "shell",
+  "name": "Shell",
+  "sec_name": "Shell plc",
+  "cik": 1306965,
+  "revenue_usd": 266886000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000162828026017024/0001628280-26-017024-index.htm",
+  "source_title": "Shell plc 20-F (fiscal year ending 2025-12-31), XBRL Revenue",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001306965.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 1510636000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 266886000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F",
+    "accession": "0001628280-26-017024",
+    "filed": "2026-03-12",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000162828026017024/0001628280-26-017024-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 284312000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F",
+    "accession": "0001628280-26-017024",
+    "filed": "2026-03-12",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000162828026017024/0001628280-26-017024-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 316620000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F",
+    "accession": "0001628280-26-017024",
+    "filed": "2026-03-12",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000162828026017024/0001628280-26-017024-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 381314000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F/A",
+    "accession": "0001306965-25-000025",
+    "filed": "2025-07-02",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000130696525000025/0001306965-25-000025-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 261504000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F/A",
+    "accession": "0001306965-25-000025",
+    "filed": "2025-07-02",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000130696525000025/0001306965-25-000025-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 180543000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F",
+    "accession": "0001306965-23-000007",
+    "filed": "2023-03-09",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000130696523000007/0001306965-23-000007-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 344877000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F",
+    "accession": "0001306965-22-000012",
+    "filed": "2022-03-10",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000130696522000012/0001306965-22-000012-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 388379000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F",
+    "accession": "0001306965-21-000025",
+    "filed": "2021-03-11",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000130696521000025/0001306965-21-000025-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 305179000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F",
+    "accession": "0001306965-20-000014",
+    "filed": "2020-03-12",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000130696520000014/0001306965-20-000014-index.htm"
+   },
+   {
+    "fiscal_year": 2016,
+    "period_start": "2016-01-01",
+    "period_end": "2016-12-31",
+    "revenue_usd": 233591000000,
+    "xbrl_tag": "Revenue",
+    "form": "20-F",
+    "accession": "0001564590-19-007740",
+    "filed": "2019-03-14",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000156459019007740/0001564590-19-007740-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T21:46:41+00:00"
+ },
+ "valero": {
+  "parent": "valero",
+  "name": "Valero",
+  "sec_name": "VALERO ENERGY CORP/TX",
+  "cik": 1035002,
+  "revenue_usd": 122687000000,
+  "fiscal_year": 2025,
+  "period_end": "2025-12-31",
+  "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000162828026011499/0001628280-26-011499-index.htm",
+  "source_title": "VALERO ENERGY CORP/TX 10-K (fiscal year ending 2025-12-31), XBRL RevenueFromContractWithCustomerIncludingAssessedTax",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001035002.json",
+  "window": {
+   "from_fy": 2021,
+   "to_fy": 2025,
+   "years": 5,
+   "revenue_usd": 687694000000
+  },
+  "annual": [
+   {
+    "fiscal_year": 2025,
+    "period_start": "2025-01-01",
+    "period_end": "2025-12-31",
+    "revenue_usd": 122687000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001628280-26-011499",
+    "filed": "2026-02-25",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000162828026011499/0001628280-26-011499-index.htm"
+   },
+   {
+    "fiscal_year": 2024,
+    "period_start": "2024-01-01",
+    "period_end": "2024-12-31",
+    "revenue_usd": 129881000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001628280-26-011499",
+    "filed": "2026-02-25",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000162828026011499/0001628280-26-011499-index.htm"
+   },
+   {
+    "fiscal_year": 2023,
+    "period_start": "2023-01-01",
+    "period_end": "2023-12-31",
+    "revenue_usd": 144766000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001628280-26-011499",
+    "filed": "2026-02-25",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000162828026011499/0001628280-26-011499-index.htm"
+   },
+   {
+    "fiscal_year": 2022,
+    "period_start": "2022-01-01",
+    "period_end": "2022-12-31",
+    "revenue_usd": 176383000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001035002-25-000005",
+    "filed": "2025-02-26",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000103500225000005/0001035002-25-000005-index.htm"
+   },
+   {
+    "fiscal_year": 2021,
+    "period_start": "2021-01-01",
+    "period_end": "2021-12-31",
+    "revenue_usd": 113977000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001035002-24-000007",
+    "filed": "2024-02-22",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000103500224000007/0001035002-24-000007-index.htm"
+   },
+   {
+    "fiscal_year": 2020,
+    "period_start": "2020-01-01",
+    "period_end": "2020-12-31",
+    "revenue_usd": 64912000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001035002-23-000027",
+    "filed": "2023-02-23",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000103500223000027/0001035002-23-000027-index.htm"
+   },
+   {
+    "fiscal_year": 2019,
+    "period_start": "2019-01-01",
+    "period_end": "2019-12-31",
+    "revenue_usd": 108324000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001035002-22-000007",
+    "filed": "2022-02-22",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000103500222000007/0001035002-22-000007-index.htm"
+   },
+   {
+    "fiscal_year": 2018,
+    "period_start": "2018-01-01",
+    "period_end": "2018-12-31",
+    "revenue_usd": 117033000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001035002-21-000051",
+    "filed": "2021-02-23",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000103500221000051/0001035002-21-000051-index.htm"
+   },
+   {
+    "fiscal_year": 2017,
+    "period_start": "2017-01-01",
+    "period_end": "2017-12-31",
+    "revenue_usd": 93980000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001035002-20-000007",
+    "filed": "2020-02-26",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000103500220000007/0001035002-20-000007-index.htm"
+   },
+   {
+    "fiscal_year": 2016,
+    "period_start": "2016-01-01",
+    "period_end": "2016-12-31",
+    "revenue_usd": 75659000000,
+    "xbrl_tag": "RevenueFromContractWithCustomerIncludingAssessedTax",
+    "form": "10-K",
+    "accession": "0001035002-19-000008",
+    "filed": "2019-02-28",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000103500219000008/0001035002-19-000008-index.htm"
+   }
+  ],
+  "fetched_at": "2026-12-02T21:46:42+00:00"
  }
 }

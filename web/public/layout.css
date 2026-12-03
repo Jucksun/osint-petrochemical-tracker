@@ -1,0 +1,33 @@
+/* Window layout + Settings (layout.js) */
+.title>span:first-child{margin-right:auto}
+.title .wbtn{min-width:20px;font-weight:bold;line-height:1.1;flex:none}
+.win.collapsed>:not(.title){display:none!important}
+.win.collapsed{min-height:0}
+.win.collapsed .title{cursor:default}
+.no-legend .legend{display:none}
+/* text size */
+body.txt-large{font-size:15px}body.txt-xl{font-size:17px}
+.txt-large #log,.txt-large #prompt{font-size:16px}.txt-xl #log,.txt-xl #prompt{font-size:18px}
+.txt-large .msg .who,.txt-large .sources{font-size:14px}.txt-xl .msg .who,.txt-xl .sources{font-size:15px}
+.txt-large #dossier table,.txt-large .list li,.txt-large .tier,.txt-large .filters select,.txt-large .filters input,.txt-large .reps,.txt-large .periods,.txt-large .ai,.txt-large .alert,.txt-large .tab{font-size:14px}
+.txt-xl #dossier table,.txt-xl .list li,.txt-xl .tier,.txt-xl .filters select,.txt-xl .filters input,.txt-xl .reps,.txt-xl .periods,.txt-xl .ai,.txt-xl .alert,.txt-xl .tab{font-size:16px}
+.txt-large #dossier h3{font-size:16px}.txt-xl #dossier h3{font-size:18px}
+/* settings dialog */
+dialog.st-dlg{max-width:min(560px,96vw);width:560px}
+.st-dlg .win{max-height:92vh}
+.st-body{background:var(--face);display:flex;flex-direction:column;gap:8px}
+.st-body fieldset{border:2px groove var(--hi);margin:0;padding:4px 10px 8px}
+.st-body legend{padding:0 4px;font-weight:bold}
+.st-opt{display:flex;gap:6px;align-items:baseline;padding:2px 0;cursor:pointer;font-size:12px}
+.st-opt .dim{font-size:11px}
+.st-wins{display:flex;flex-wrap:wrap;gap:4px 16px;margin:2px 0 6px;font-size:12px}
+.st-wins label{display:flex;gap:5px;align-items:center;cursor:pointer}
+.st-saved{list-style:none;margin:0 0 6px;padding:0;font-size:12px}
+.st-saved li{display:flex;gap:6px;align-items:center;padding:2px 0;border-bottom:1px dotted var(--sh)}
+.st-saved li>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-saved .btn{font-size:11px;padding:0 6px}
+.st-row{display:flex;gap:6px}
+.st-row input{flex:1;min-width:0;font:12px var(--ui);padding:2px 4px;border:2px solid;border-color:var(--dk) var(--hi) var(--hi) var(--dk)}
+.st-foot{display:flex;gap:8px;align-items:center;padding:6px 8px;border-top:1px solid var(--sh)}
+.st-dlg .title .mini{min-width:20px;font-weight:bold}
+@media (max-width:900px){.desktop .win.collapsed{height:auto!important;max-height:none!important}}

@@ -1,0 +1,14 @@
+/* Tools menu (tools-menu.js): a Win95-style dropdown of every terminal command. */
+.tm{position:fixed;z-index:50;width:min(540px,96vw);max-height:80vh;overflow:auto;background:var(--face);border:2px solid;border-color:var(--hi) var(--dk) var(--dk) var(--hi);box-shadow:inset -1px -1px var(--sh),inset 1px 1px #dfdfdf,3px 3px 0 rgba(0,0,0,.35);padding:2px;font:12px var(--ui)}
+.tm-group+.tm-group{border-top:1px solid var(--sh);box-shadow:0 -1px 0 var(--hi) inset;margin-top:3px;padding-top:3px}
+.tm-head{font-weight:bold;padding:3px 8px 2px;font-size:11px;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-hint{font-weight:normal;opacity:.75}
+.tm-name{font-weight:normal;color:var(--ink)}
+.tm-label{white-space:nowrap}
+.tm-item{display:flex;width:100%;gap:10px;align-items:baseline;justify-content:space-between;background:none;border:0;padding:3px 8px 3px 18px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.tm-item:hover,.tm-item:focus{background:var(--navy);color:#fff;outline:0}
+.tm-cmd{font:11px var(--mono);opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:50%}
+.tm-item:hover .tm-cmd,.tm-item:focus .tm-cmd{opacity:.9}
+.term-tools{font:12px var(--mono);background:#000;color:var(--g);border:1px solid var(--g);padding:2px 6px;cursor:pointer;white-space:nowrap}
+.term-tools:hover,.term-tools[aria-expanded="true"]{background:var(--g);color:#000}
+#btn-tools[aria-expanded="true"]{background:var(--navy);color:#fff}

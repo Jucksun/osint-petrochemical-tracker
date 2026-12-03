@@ -86,11 +86,13 @@ company link a 0-100% score and a one-line reason, in two stages:
    facility read like a refinery, well or plant, or like a gas station, home or unrelated shop? Is
    its name close to the company's own subsidiary names? Combined with the link evidence (tier,
    GHGRP ownership share and year, industry codes) into a first score.
-2. **LLM judge** (Cloudflare Workers AI, free daily allowance): an open model reads 15 facilities at
-   a time with the company's background and answers yes / no / unsure with a reason. Final score =
-   30% first score + 70% judge.
+2. **LLM judge** (Cloudflare Workers AI, free daily allowance): an open model reads 20 facilities at
+   a time with the company's background and answers yes / no / unsure, with a short reason for every
+   no and unsure (answers are kept compact because output tokens cost the most; the whole job is
+   about 3,000 neurons, under a third of the free daily allowance). Final score = 30% first score +
+   70% judge.
 
-Run it: GitHub > Actions > **AI company matching** > Run workflow (it also runs after every
+Run it: GitHub > Actions > **AI company matching** > Run workflow (it also runs nightly and after every
 "Refresh companies"). The LLM judge needs two repo secrets, `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`; setup steps are at the top of `.github/workflows/ai-match.yml`. Without
 them the run still works with embeddings only. Answers are cached by a hash of what the judge saw,

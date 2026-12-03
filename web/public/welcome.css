@@ -1,0 +1,25 @@
+/* Welcome guide (welcome.js): Win95-style window with a topic list on the left. */
+dialog.wg{max-width:min(780px,96vw);width:780px}
+.wg .win{height:min(560px,92vh)}
+.wg-body{display:flex;gap:10px;padding:8px;background:var(--face)}
+.wg-nav{display:flex;flex-direction:column;gap:2px;min-width:150px;border:2px solid;border-color:var(--dk) var(--hi) var(--hi) var(--dk);background:#fff;padding:3px;align-self:flex-start}
+.wg-nav button{font:12px var(--ui);text-align:left;background:none;border:0;padding:3px 6px;cursor:pointer;color:var(--ink)}
+.wg-nav button:hover{background:#dfdfdf}
+.wg-nav button.on{background:var(--navy);color:#fff}
+.wg-page{flex:1;min-width:0;overflow:auto;background:#fff;border:2px solid;border-color:var(--dk) var(--hi) var(--hi) var(--dk);padding:8px 12px;font-size:13px;outline:0}
+.wg-page h2{font-size:15px;margin:2px 0 8px}
+.wg-page h3{font-size:13px;margin:12px 0 4px}
+.wg-page p,.wg-page li{margin:.35em 0}
+.wg-page code{background:#000;color:var(--g);font:12px var(--mono);padding:0 4px;white-space:nowrap}
+.wg-table{border-collapse:collapse;width:100%;font-size:12px;margin:6px 0}
+.wg-table th,.wg-table td{border:1px solid var(--sh);padding:4px 6px;vertical-align:top;text-align:left}
+.wg-table th{background:var(--face);white-space:nowrap;width:1%}
+.wg-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;border:1px solid #000;vertical-align:-1px}
+.wg-try{display:flex;flex-direction:column;gap:5px;margin:6px 0}
+.wg-try button{font:12px var(--mono);text-align:left;background:#000;color:var(--g);border:1px dashed var(--g);padding:4px 8px;cursor:pointer}
+.wg-try button:hover{background:var(--g);color:#000}
+.wg-foot{display:flex;gap:8px;align-items:center;padding:6px 8px;border-top:1px solid var(--sh)}
+.wg-foot label{display:flex;gap:5px;align-items:center;cursor:pointer;font-size:12px}
+.wg-foot .btn:disabled{opacity:.5;cursor:default}
+.wg .title .mini{min-width:20px;font-weight:bold}
+@media (max-width:640px){.wg-body{flex-direction:column}.wg-nav{flex-direction:row;flex-wrap:wrap;min-width:0;align-self:stretch}.wg-count{display:none}}

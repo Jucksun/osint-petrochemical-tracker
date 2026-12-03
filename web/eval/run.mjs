@@ -61,6 +61,11 @@ function restAI(account, token) {
   } };
 }
 
+// The Worker itself never answers /api/models with 403, so a 403 there comes from Cloudflare's bot
+// protection in front of the site, which blocks GitHub's servers. Direct mode does not go through it.
+const BLOCKED = (base) => `Cloudflare blocked the request to ${base} (HTTP 403). The site's bot protection stops GitHub's servers from asking it questions. ` +
+  "Use direct mode instead: add the CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN repo secrets (steps at the top of .github/workflows/evaluate-ai.yml) and run the workflow again.";
+
 /* ---------- the two ways to ask a question ---------- */
 
 async function askLive(base, option, message) {
@@ -73,6 +78,7 @@ async function askLive(base, option, message) {
     } catch (e) { return { error: `request failed: ${e.message}` }; }
     const ms = Date.now() - t0;
     if (res.status === 429) { await sleep(30_000); continue; }
+    if (res.status === 403 && !/json/.test(res.headers.get("content-type") || "")) return { error: "blocked by Cloudflare bot protection (HTTP 403)" };
     const j = await res.json().catch(() => ({ error: `HTTP ${res.status}, not JSON` }));
     if (!res.ok || j.error) return { error: j.error || `HTTP ${res.status}`, ms };
     if (j.notice && /limit/i.test(j.notice)) return { skipped: "daily limit for this option reached" };
@@ -97,6 +103,7 @@ async function plan(o, env) {
   const runs = [];
   if (o.target === "live") {
     const res = await fetch(`${o.base}/api/models`, { headers: { "user-agent": "petrochem-eval" } }).catch((e) => ({ ok: false, statusText: e.message }));
+    if (res.status === 403 || res.headers?.get?.("cf-mitigated")) throw new Error(BLOCKED(o.base));
     if (!res.ok) throw new Error(`Could not reach ${o.base}/api/models (${res.status || res.statusText}). Is the site up?`);
     for (const opt of (await res.json()).options) {
       if (all || want.includes(opt.id)) runs.push({ id: opt.id, kind: "option", label: opt.label, note: opt.note, chain: opt.models || [] });

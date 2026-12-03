@@ -100,6 +100,15 @@ test("runner asks a site, scores every question and writes the report", { timeou
   } finally { server.close(); await rm(out, { force: true }); resetCache(); }
 });
 
+test("runner explains a Cloudflare bot-protection block instead of 'is the site up?'", { timeout: 30_000 }, async () => {
+  const server = createServer((req, res) => { res.writeHead(403, { "content-type": "text/html", "cf-mitigated": "challenge" }); res.end("<html>Just a moment...</html>"); });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  try {
+    await assert.rejects(promisify(execFile)(process.execPath, [path.join(WEB, "eval/run.mjs"), "--base", `http://127.0.0.1:${server.address().port}`, "--pause", "0", "--out", path.join(os.tmpdir(), "never.json")]),
+      (e) => /bot protection/.test(e.stderr) && /CLOUDFLARE_API_TOKEN/.test(e.stderr));
+  } finally { server.close(); }
+});
+
 let JSDOM = null;
 try { ({ JSDOM } = await import("jsdom")); } catch { /* optional */ }
 

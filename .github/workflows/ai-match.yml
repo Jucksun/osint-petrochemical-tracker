@@ -7,9 +7,13 @@
 # after every successful "Refresh companies" run.
 #
 # Free: the embeddings run on the GitHub runner. The LLM judge uses Cloudflare Workers AI's free
-# daily allowance (10,000 neurons, enough for about 4,000 links a day with the default model).
-# Only new or changed links are judged again, so later runs are quick. If the allowance runs out,
-# the rest keep their embedding score and the next run continues.
+# daily allowance (10,000 neurons a day, reset at midnight UTC), which is SHARED with the website's
+# analyst and the "Evaluate the AI" workflow. So each run stops at a neuron budget (default 5,000,
+# about half a day's allowance and roughly 2,400 links with the default model) and the nightly run
+# picks up where it stopped. Judging all ~4,500 links takes about two nights; after that a night
+# with nothing new costs 0 neurons. Only new or changed links are ever judged again.
+# Before a demo day, set the budget to 0 for that day, or pause this workflow
+# (Actions > AI company matching > "..." > Disable workflow).
 #
 # One-time setup for the LLM judge (without it, the run still works with embeddings only):
 #   1. Cloudflare dashboard > Manage account > Account API tokens > Create token >
@@ -35,10 +39,12 @@ on:
         options:
           - "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
           - "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-      max_calls:
-        description: "Most LLM calls this run (each judges up to 15 links)"
+      neuron_budget:
+        description: "Most Workers AI neurons this run may use (free plan: 10,000 a day, shared with the site)"
         type: number
-        default: 250
+        default: 5000
+  schedule:
+    - cron: "30 0 * * *"   # 00:30 UTC daily, just after the free allowance resets; continues unfinished judging
   workflow_run:
     workflows: ["Refresh companies"]
     types: [completed]
@@ -58,7 +64,7 @@ env:
 
 jobs:
   ai-match:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -94,7 +100,8 @@ jobs:
           AI_MATCH_MODEL: ${{ inputs.model }}
         working-directory: ${{ env.DEMO }}
         run: |
-          args="--db out/tracker.duckdb --max-calls ${{ inputs.max_calls || 250 }}"
+          budget="${{ inputs.neuron_budget }}"
+          args="--db out/tracker.duckdb --neuron-budget ${budget:-5000}"
           if [ -n "${{ inputs.company }}" ] && [ "${{ inputs.company }}" != "all" ]; then
             args="$args --company ${{ inputs.company }}"
           fi

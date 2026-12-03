@@ -90,7 +90,7 @@ company link a 0-100% score and a one-line reason, in two stages:
    a time with the company's background and answers yes / no / unsure with a reason. Final score =
    30% first score + 70% judge.
 
-Run it: GitHub > Actions > **AI company matching** > Run workflow (it also runs after every
+Run it: GitHub > Actions > **AI company matching** > Run workflow (it also runs nightly and after every
 "Refresh companies"). The LLM judge needs two repo secrets, `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`; setup steps are at the top of `.github/workflows/ai-match.yml`. Without
 them the run still works with embeddings only. Answers are cached by a hash of what the judge saw,

@@ -327,8 +327,8 @@ def labeled_keys(path: Path = LABELS) -> set[tuple[str, str]]:
     return set(zip(lab["company"], lab["registry_id"]))
 
 
-def run(con, emb, llm: LLM | None, companies=None, max_calls: int = 250,
-        neuron_budget: float = 9000, model: str = DEFAULT_MODEL, log=print) -> pd.DataFrame:
+def run(con, emb, llm: LLM | None, companies=None, max_calls: int = 400,
+        neuron_budget: float = 5000, model: str = DEFAULT_MODEL, log=print) -> pd.DataFrame:
     df = load_links(con, companies)
     if df.empty:
         raise SystemExit("No links in facility_link. Run 'Refresh companies' first.")
@@ -368,7 +368,8 @@ def run(con, emb, llm: LLM | None, companies=None, max_calls: int = 250,
             batches.append(cur)
         contexts = {c: company_context(c, df) for c in df["company"].unique()}
         for b in batches:
-            if llm.calls >= max_calls or llm.neurons() >= neuron_budget:
+            per_call = llm.neurons() / llm.calls if llm.calls else 0
+            if llm.calls >= max_calls or llm.neurons() + per_call >= neuron_budget:
                 log(f"Stopping the LLM: {llm.calls} calls, ~{llm.neurons():,.0f} neurons used. "
                     "Run again tomorrow to continue.")
                 break
@@ -407,8 +408,11 @@ def run(con, emb, llm: LLM | None, companies=None, max_calls: int = 250,
     con.execute("CREATE OR REPLACE TABLE ai_link_check AS SELECT * FROM t")
     con.unregister("t")
     n_llm = res["llm_verdict"].notna().sum()
-    log(f"Saved {len(res)} AI checks ({n_llm} with an LLM verdict). "
+    log(f"Saved {len(res)} AI checks ({n_llm} with an LLM verdict, {len(res) - n_llm} still waiting). "
         f"Verdicts: {res['verdict'].value_counts().to_dict()}")
+    if llm is not None:
+        log(f"Workers AI use this run: ~{llm.neurons():,.0f} neurons in {llm.calls} calls "
+            f"(budget {neuron_budget:,.0f}).")
     return res
 
 
@@ -417,9 +421,10 @@ def main(argv=None):
     ap.add_argument("--db", default=str(DEMO / "out" / "tracker.duckdb"))
     ap.add_argument("--company", help="comma-separated company keys (default: all)")
     ap.add_argument("--model", default=os.environ.get("AI_MATCH_MODEL") or DEFAULT_MODEL)
-    ap.add_argument("--max-calls", type=int, default=250, help="LLM calls per run")
-    ap.add_argument("--neuron-budget", type=float, default=9000,
-                    help="stop before this many Workers AI neurons (free plan: 10,000 a day)")
+    ap.add_argument("--max-calls", type=int, default=400, help="LLM calls per run")
+    ap.add_argument("--neuron-budget", type=float, default=5000,
+                    help="stop before this many Workers AI neurons (free plan: 10,000 a day, "
+                         "shared with the website and the eval workflow)")
     ap.add_argument("--no-llm", action="store_true", help="embeddings and rules only")
     ap.add_argument("--no-embed", action="store_true", help="skip embeddings (offline tests)")
     a = ap.parse_args(argv)

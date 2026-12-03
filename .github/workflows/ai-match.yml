@@ -1,0 +1,131 @@
+# AI check of every company link: embeddings + an LLM judge score whether each facility really
+# belongs to the company it is linked to, with a one-line reason. Then it measures accuracy on the
+# hand-labeled links (notebooks/dow-edgar-echo-demo/eval/entity_labels.csv), exports the website
+# data and commits it. The push redeploys the site.
+#
+# How to run: GitHub > Actions tab > "AI company matching" > Run workflow. It also runs by itself
+# after every successful "Refresh companies" run.
+#
+# Free: the embeddings run on the GitHub runner. The LLM judge uses Cloudflare Workers AI's free
+# daily allowance (10,000 neurons, enough for about 4,000 links a day with the default model).
+# Only new or changed links are judged again, so later runs are quick. If the allowance runs out,
+# the rest keep their embedding score and the next run continues.
+#
+# One-time setup for the LLM judge (without it, the run still works with embeddings only):
+#   1. Cloudflare dashboard > Manage account > Account API tokens > Create token >
+#      "Workers AI" template > Create. Copy the token.
+#   2. Copy your Account ID (Workers & Pages overview, right side).
+#   3. GitHub repo > Settings > Secrets and variables > Actions > New repository secret:
+#      CLOUDFLARE_API_TOKEN = the token, CLOUDFLARE_ACCOUNT_ID = the account ID.
+name: AI company matching
+
+on:
+  workflow_dispatch:
+    inputs:
+      company:
+        description: "Which company to check"
+        type: choice
+        default: all
+        options: [all, dow, exxonmobil, conocophillips, chevron, shell, marathon, phillips66,
+                  valero, lyondellbasell, formosa, occidental]
+      model:
+        description: "LLM judge (the 70B model is smarter but uses the free allowance ~6x faster)"
+        type: choice
+        default: "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+        options:
+          - "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+          - "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+      max_calls:
+        description: "Most LLM calls this run (each judges up to 15 links)"
+        type: number
+        default: 250
+  workflow_run:
+    workflows: ["Refresh companies"]
+    types: [completed]
+
+permissions:
+  contents: write
+
+# Shares the lock with "Refresh companies", so the two never write the database at the same time.
+concurrency:
+  group: refresh-companies
+  cancel-in-progress: false
+
+env:
+  DEMO: notebooks/dow-edgar-echo-demo
+  DB: notebooks/dow-edgar-echo-demo/out/tracker.duckdb
+  FASTEMBED_CACHE_PATH: /home/runner/.cache/fastembed
+
+jobs:
+  ai-match:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt fastembed zipcodes
+
+      # The embedding model (~70 MB) is downloaded once and reused.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.FASTEMBED_CACHE_PATH }}
+          key: fastembed-bge-small-en-v1.5
+
+      - name: Check the Cloudflare secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::No CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets, so the LLM judge is off and only embeddings run. See the top of .github/workflows/ai-match.yml for the 2-minute setup."
+          fi
+
+      - name: Score every link (embeddings + LLM judge)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AI_MATCH_MODEL: ${{ inputs.model }}
+        working-directory: ${{ env.DEMO }}
+        run: |
+          args="--db out/tracker.duckdb --max-calls ${{ inputs.max_calls || 250 }}"
+          if [ -n "${{ inputs.company }}" ] && [ "${{ inputs.company }}" != "all" ]; then
+            args="$args --company ${{ inputs.company }}"
+          fi
+          python -m dow.ai_match $args
+
+      - name: Measure accuracy on the hand-labeled links
+        working-directory: ${{ env.DEMO }}
+        run: python -m dow.ai_eval --db out/tracker.duckdb
+
+      - name: Export website data
+        run: python web/scripts/export_data.py --db "$DB"
+
+      - name: Summary
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import duckdb, os
+          con = duckdb.connect(os.environ["DB"], read_only=True)
+          rows = con.execute("""SELECT company, verdict, count(*), count(llm_verdict)
+                                FROM ai_link_check GROUP BY ALL ORDER BY 1, 2""").fetchall()
+          print("\n### AI verdicts per company\n")
+          print("| Company | Verdict | Links | Judged by the LLM |\n|---|---|---:|---:|")
+          for c, v, n, j in rows:
+              print(f"| {c} | {v} | {n} | {j} |")
+          PY
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add "$DB" web/public/data/facilities.json web/public/data/meta.json web/public/data/entity_eval.json
+          git diff --cached --quiet && echo "No change" && exit 0
+          git commit -m "AI company matching (${{ inputs.company || 'after refresh' }})"
+          git pull --rebase --autostash origin "${{ github.event.repository.default_branch }}"
+          git push origin HEAD:"${{ github.event.repository.default_branch }}"

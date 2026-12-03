@@ -76,6 +76,43 @@ Phillips Chemical link to both owners. When several sources agree, `evidence` li
 - Only linked facilities are stored, and `company_summary` keeps facilities, penalties, formal
   actions and inspections per company and tier, so dashboards never scan raw search results.
 
+## AI company matching (is this facility really theirs?)
+
+The name rules above are fast but noisy: "HESS WINDOWS AND DOORS" matches the Hess keyword and
+"SABINE RIVER AUTHORITY" starts with a Valero subsidiary's name. `dow/ai_match.py` gives every
+company link a 0-100% score and a one-line reason, in two stages:
+
+1. **Embeddings** (open model `BAAI/bge-small-en-v1.5`, runs free on the GitHub runner): does the
+   facility read like a refinery, well or plant, or like a gas station, home or unrelated shop? Is
+   its name close to the company's own subsidiary names? Combined with the link evidence (tier,
+   GHGRP ownership share and year, industry codes) into a first score.
+2. **LLM judge** (Cloudflare Workers AI, free daily allowance): an open model reads 15 facilities at
+   a time with the company's background and answers yes / no / unsure with a reason. Final score =
+   30% first score + 70% judge.
+
+Run it: GitHub > Actions > **AI company matching** > Run workflow (it also runs after every
+"Refresh companies"). The LLM judge needs two repo secrets, `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID`; setup steps are at the top of `.github/workflows/ai-match.yml`. Without
+them the run still works with embeddings only. Answers are cached by a hash of what the judge saw,
+so only new or changed links are re-judged.
+
+**Accuracy.** `eval/entity_labels.csv` holds 210 labeled links (yes / no / unsure, with a
+note for every no). `python -m dow.ai_eval` reports precision, recall and F1 for the name rules
+and for the AI check, prints them in the Action summary and writes
+`web/public/data/entity_eval.json` for the website. Before the AI (195 decided links):
+
+| Method | Precision | Recall | F1 |
+|---|---:|---:|---:|
+| Accept every link | 83% | 100% | 91% |
+| Hide keyword-only links (site default) | 88% | 50% | 64% |
+
+The AI rows appear after the first Action run. Recall counts only links the name rules found.
+The sample over-represents keyword-only links on purpose (that is where the noise is), so these
+are not site-wide rates.
+
+The website shows the score and reason in each facility dossier, adds a "Hide links the AI
+rejects" filter and an AI column in the CSV export, and the analyst sees the score too.
+
 ## Status
 
 - Merge and parsing logic is unit-tested with a fictional parent. **The live EDGAR and ECHO calls

@@ -23,7 +23,8 @@ RULES:
 2. Penalties and violations are agency-reported and may be alleged, pending, appealed or settled. Never say a company is guilty or committed wrongdoing.
 3. Never give one blended total across link tiers. Report per tier and say when a match is uncertain.
 4. Cite passages and facility records with the [n] numbers from tool results.
-5. Be concise and plain, like a terminal. Markdown allowed: **bold**, "- " lists, [text](https://...) links, and images ![alt](url). Only use URLs that appeared in tool results. Never invent URLs.
+5. For any "how many" question, call count_facilities with the same filters and state its COUNT number exactly. Never count or add up rows yourself. A count with a tier filter, or the total of the facilities the visitor asked about, is allowed; give the per-tier split too when the tool shows it.
+6. Be concise and plain, like a terminal. Markdown allowed: **bold**, "- " lists, [text](https://...) links, and images ![alt](url). Only use URLs that appeared in tool results. Never invent URLs.
 TOOLS: To use tools, reply with ONLY lines of the form
 <tool>{"name":"TOOL_NAME","args":{...}}</tool>
 (up to ${MAX_CALLS} per reply, nothing else in that reply: no explanation before or after). Example of a correct reply:

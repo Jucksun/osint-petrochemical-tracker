@@ -106,6 +106,16 @@ export const TOOLS = {
         rows.map(([k, g]) => `${k}: ${g.n} facilities, ${money(g.pen)}, ${g.act} formal actions (tiers ${Object.entries(g.mix).map(([t, c]) => `${t}=${c}`).join(" ")})`).join("\n") };
     },
   },
+  count_facilities: {
+    doc: 'count_facilities {company?, state?:"TX", tier?:ex21_exact|ghgrp_parent|ex21_prefix|token_only, city?, name?, status?, min_penalties?:number, needs_review?:bool} -> the EXACT number of matching facilities, counted by code. Use it for every "how many" question and repeat its number as-is',
+    run(a, data) {
+      const list = filterFacilities(data, a);
+      const filters = ["company", "state", "tier", "city", "name", "status", "min_penalties", "needs_review"]
+        .filter((k) => a[k] != null && a[k] !== "").map((k) => `${k}=${a[k]}`).join(", ") || "none (all facilities)";
+      return { text: `COUNT: exactly ${list.length} facilities match (filters: ${filters}). This number is final; do not add, subtract or recount.` +
+        (list.length && !a.tier ? `\nBy link tier: ${tierLine(list)}.` : "") };
+    },
+  },
   facility_detail: {
     doc: "facility_detail {id: RegistryID or facility name} -> full record; also highlights it on the map and adds source links",
     run(a, data, ctx) {

@@ -7,8 +7,12 @@ the results on the site's **AI report card** page (`/eval.html`).
 
 | What | Where | Needs | Measures |
 |---|---|---|---|
-| fast / thorough / both | live site (default) | nothing | the deployed site, exactly as a visitor uses it |
-| any | direct | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` repo secrets | this branch's code; "each model alone" compares models with no fallback |
+| any | direct (recommended) | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` repo secrets | this branch's code on Workers AI; "each model alone" compares models with no fallback |
+| fast / thorough / both | live site | nothing | the deployed site, as a visitor uses it. Cloudflare's bot protection can block GitHub's servers (HTTP 403) |
+
+"automatic" (the default) picks direct when both secrets exist. To add them: GitHub repo > Settings > Secrets and
+variables > Actions > New repository secret. `CLOUDFLARE_ACCOUNT_ID` is on the right side of Cloudflare's Workers & Pages
+page; `CLOUDFLARE_API_TOKEN` comes from Cloudflare > My Profile > API Tokens > Create Token > "Workers AI" template.
 
 The workflow commits `public/data/eval.json`, which redeploys the site. To run it on your own computer:
 `cd web && node eval/run.mjs` (flags are listed at the top of `run.mjs`; `--only <id>` tries one question without saving).

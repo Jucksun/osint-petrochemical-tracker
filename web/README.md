@@ -186,7 +186,7 @@ the exact format, then hands the question to the next model in `CHAT_MODELS`.
 
 `/eval.html` shows how well the analyst does on 16 fixed test questions: answer accuracy, how often it uses
 the right tool, clean tool calls, fallback rate and speed, per model option. To refresh it: GitHub > Actions tab >
-**Evaluate the AI** > Run workflow (no keys needed). Questions, checks and options are in `eval/README.md`.
+**Evaluate the AI** > Run workflow (add the two Cloudflare secrets in `eval/README.md` first; the site's bot protection blocks the no-key mode). Questions, checks and options are in `eval/README.md`.
 
 ## Model picker and daily limits
 

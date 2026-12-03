@@ -11,6 +11,19 @@ const json = (obj, status = 200, extra = {}) =>
 
 // Soft per-isolate limiter. For real protection also add a Cloudflare rate-limiting rule on /api/chat (see DEPLOY.md).
 const hits = new Map();
+/** The error a visitor sees when the AI fails. Workers AI answers 4006 once the account's free daily
+ * allowance (10,000 neurons, shared by every Worker and API token on the account) is used up; that gets
+ * a plain message with the reset time. `detail` always carries the raw reason so it can be shown. */
+export function aiFailure(e, fallback, now = Date.now()) {
+  const detail = String(e?.message || e).slice(0, 400);
+  if (/\b4006\b|daily free allocation|neurons/i.test(detail)) {
+    const mins = Math.max(1, Math.ceil((86_400_000 - (now % 86_400_000)) / 60_000));
+    const wait = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+    return { error: `The free daily AI allowance (10,000 neurons for the whole Cloudflare account) is used up. The AI comes back at midnight UTC, in about ${wait}. The map and tables still work.`, code: "ai_daily_limit", detail };
+  }
+  return { error: fallback, detail };
+}
+
 export function limited(ip, now = Date.now(), max = 15, windowMs = 60_000) {
   const arr = (hits.get(ip) || []).filter((t) => now - t < windowMs);
   arr.push(now);
@@ -87,7 +100,7 @@ async function chat(req, env, url, exec) {
       return json({ ...result, ...extra });
     } catch (e) {
       console.error("chat failed", e?.message);
-      return json({ error: "The AI service is unavailable right now. The map and tables still work.", detail: String(e?.message || e).slice(0, 400) }, 502);
+      return json(aiFailure(e, "The AI service is unavailable right now. The map and tables still work."), 502);
     }
   }
 
@@ -103,7 +116,7 @@ async function chat(req, env, url, exec) {
       await emit({ type: "done", ...result, ...extra });
     } catch (e) {
       console.error("chat failed", e?.message);
-      await emit({ type: "error", error: "The AI service is unavailable right now. The map and tables still work.", detail: String(e?.message || e).slice(0, 400) });
+      await emit({ type: "error", ...aiFailure(e, "The AI service is unavailable right now. The map and tables still work.") });
     } finally { await w.close().catch(() => {}); }
   })();
   exec?.waitUntil?.(work);
@@ -168,7 +181,7 @@ async function investigate(req, env, url, exec) {
       await emit({ type: "done", ...result, ...extra });
     } catch (e) {
       console.error("investigation failed", e?.message);
-      await emit({ type: "error", error: "The investigation could not finish. The map and tables still work.", detail: String(e?.message || e).slice(0, 400) });
+      await emit({ type: "error", ...aiFailure(e, "The investigation could not finish. The map and tables still work.") });
     } finally { await w.close().catch(() => {}); }
   })();
   exec?.waitUntil?.(work);

@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-import worker, { limited } from "../src/worker.js";
+import worker, { aiFailure, limited } from "../src/worker.js";
 import { resetCache } from "../src/data.js";
 import { extractText, clean } from "../src/llm.js";
 import { parseToolCalls } from "../src/agent.js";
@@ -391,4 +391,16 @@ test("a thinking model's hidden reasoning chunks keep it alive past the first-to
     c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Answer"}}]}\n\n')); c.close(); } });
   const r = await chat({ AI: { run: async () => chunks(6) }, CHAT_MODELS: "thinker" }, [], { firstTokenMs: 150, onText: () => {} });
   assert.equal(r.text, "Answer");
+});
+
+test("aiFailure explains the Workers AI daily limit and keeps the raw reason otherwise", () => {
+  const now = Date.parse("2026-12-03T21:10:00Z");
+  const q = aiFailure(new Error("All models failed. @cf/meta/llama-3.3-70b-instruct-fp8-fast: 4006: you have used up your daily free allocation of 10,000 neurons"), "fallback", now);
+  assert.equal(q.code, "ai_daily_limit");
+  assert.match(q.error, /midnight UTC, in about 2h 50m/);
+  assert.match(q.detail, /4006/);
+  const other = aiFailure(new Error("All models failed. x: timed out"), "fallback", now);
+  assert.equal(other.error, "fallback");
+  assert.equal(other.code, undefined);
+  assert.match(other.detail, /timed out/);
 });

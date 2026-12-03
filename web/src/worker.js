@@ -3,7 +3,7 @@ import { runAgent } from "./agent.js";
 import { resolveTarget, runInvestigation } from "./investigate.js";
 import { civicFor } from "./civic.js";
 import { loadData } from "./data.js";
-import { chainFor, modelOptions, remaining, take } from "./models.js";
+import { addWeekUse, chainFor, modelOptions, remaining, take, weeklyLimit, weeklyLimitError, weekUsed } from "./models.js";
 import { facilitiesToCsv, filterFacilities } from "./tools.js";
 
 const json = (obj, status = 200, extra = {}) =>
@@ -22,6 +22,22 @@ export function aiFailure(e, fallback, now = Date.now()) {
     return { error: `The free daily AI allowance (10,000 neurons for the whole Cloudflare account) is used up. The AI comes back at midnight UTC, in about ${wait}. The map and tables still work.`, code: "ai_daily_limit", detail };
   }
   return { error: fallback, detail };
+}
+
+/** The weekly token allowance for one AI request. check() answers whether the visitor still has some;
+ * env is the Worker env with a token meter that llm.js fills; charge() records the tokens used and
+ * returns { tokens_left } for the reply. Does nothing when WEEKLY_TOKEN_LIMIT is 0. */
+async function allowance(env, ip, origin) {
+  const limit = weeklyLimit(env);
+  if (!limit) return { over: null, env, charge: async () => ({}) };
+  const used = await weekUsed(ip, origin);
+  const meter = { tokens: 0 };
+  let charged = false;
+  return { over: used >= limit ? weeklyLimitError(limit) : null, env: { ...env, METER: meter },
+    charge: async () => {
+      if (!charged) { charged = true; await addWeekUse(ip, origin, meter.tokens); }
+      return { tokens_left: Math.max(0, limit - used - meter.tokens) };
+    } };
 }
 
 export function limited(ip, now = Date.now(), max = 15, windowMs = 60_000) {
@@ -77,12 +93,16 @@ async function chat(req, env, url, exec) {
   const cacheable = cache && body.fresh !== true && !history.length && !(screen && (screen.selected || screen.q || screen.company || screen.state));
   let key = cacheable ? await answerKey(url, chainFor(option, env), data, message) : null;
   let hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
+  // Weekly token allowance per visitor, checked before anything is used. Cached answers are free.
+  const quota = await allowance(env, ip, url.origin);
+  if (quota.over && !hit) return json(quota.over, 429);
   if (!hit && option !== options[0] && !(await take(option, ip, url.origin))) {
     notice = `Daily limit reached for ${option.label} (${option.daily_limit || option.site_daily_limit} questions a day). Answered with ${options[0].label} instead; it resets at midnight UTC.`;
     option = options[0];
     key = cacheable ? await answerKey(url, chainFor(option, env), data, message) : null;
     hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
   }
+  if (quota.over && !hit) return json(quota.over, 429);
   const models = chainFor(option, env);
   const extra = { option: option.id, ...(notice ? { notice } : {}) };
   const run = { civic, screen, models, maxTokens: option.max_tokens, roundMs: option.round_seconds * 1000 };
@@ -95,11 +115,12 @@ async function chat(req, env, url, exec) {
   if (body.stream !== true) {
     if (hit) return json({ ...hit, ...extra });
     try {
-      const result = await runAgent(env, data, history, message, run);
+      const result = await runAgent(quota.env, data, history, message, run);
       save(result);
-      return json({ ...result, ...extra });
+      return json({ ...result, ...extra, ...(await quota.charge()) });
     } catch (e) {
       console.error("chat failed", e?.message);
+      await quota.charge();
       return json(aiFailure(e, "The AI service is unavailable right now. The map and tables still work."), 502);
     }
   }
@@ -111,11 +132,12 @@ async function chat(req, env, url, exec) {
   const work = (async () => {
     try {
       if (hit) { await emit({ type: "done", ...hit, ...extra }); return; }
-      const result = await runAgent(env, data, history, message, { ...run, emit });
+      const result = await runAgent(quota.env, data, history, message, { ...run, emit });
       save(result);
-      await emit({ type: "done", ...result, ...extra });
+      await emit({ type: "done", ...result, ...extra, ...(await quota.charge()) });
     } catch (e) {
       console.error("chat failed", e?.message);
+      await quota.charge();
       await emit({ type: "error", ...aiFailure(e, "The AI service is unavailable right now. The map and tables still work.") });
     } finally { await w.close().catch(() => {}); }
   })();
@@ -150,12 +172,16 @@ async function investigate(req, env, url, exec) {
   const keyFor = async (o) => (cache && tkey && body.fresh !== true ? answerKey(url, chainFor(o, env), data, `investigate|${tkey}`) : null);
   let key = await keyFor(option);
   let hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
+  // Weekly token allowance per visitor, checked before anything is used. Cached answers are free.
+  const quota = await allowance(env, ip, url.origin);
+  if (quota.over && !hit) return json(quota.over, 429);
   if (!hit && option !== options[0] && !(await take(option, ip, url.origin))) {
     notice = `Daily limit reached for ${option.label}. Investigated with ${options[0].label} instead; it resets at midnight UTC.`;
     option = options[0];
     key = await keyFor(option);
     hit = key ? await cache.match(key).then((r) => r && r.json()).catch(() => null) : null;
   }
+  if (quota.over && !hit) return json(quota.over, 429);
   const run = { civic, screen, models: chainFor(option, env), maxTokens: Math.max(1400, option.max_tokens), roundMs: option.round_seconds * 1000 };
   const extra = { option: option.id, ...(notice ? { notice } : {}) };
   const save = (result) => {
@@ -176,11 +202,12 @@ async function investigate(req, env, url, exec) {
         await emit({ type: "done", ...hit, ...extra });
         return;
       }
-      const result = await runInvestigation(env, data, target, { ...run, emit });
+      const result = await runInvestigation(quota.env, data, target, { ...run, emit });
       save(result);
-      await emit({ type: "done", ...result, ...extra });
+      await emit({ type: "done", ...result, ...extra, ...(await quota.charge()) });
     } catch (e) {
       console.error("investigation failed", e?.message);
+      await quota.charge();
       await emit({ type: "error", ...aiFailure(e, "The investigation could not finish. The map and tables still work.") });
     } finally { await w.close().catch(() => {}); }
   })();

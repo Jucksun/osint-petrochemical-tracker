@@ -247,6 +247,10 @@ function runActions(actions, { userGesture = false } = {}) {
 const screen = () => ({ selected: S.sel, tab: S.tab, company: S.company, state: S.state, q: S.q });
 
 // Reads the Worker's newline-delimited JSON stream: status, delta (answer text as it is written), reset, done, error.
+// An error from the Worker keeps its raw reason (detail), shown under the message so failures can be diagnosed.
+function aiError(j, fallback = "The analyst failed.") { const e = new Error(j.error || fallback); e.detail = j.code ? "" : j.detail || ""; return e; }
+const errHtml = (e) => `<span class="err">ERR: ${esc(e.message)}</span>${e.detail ? `<div class="dim small">Reason: ${esc(e.detail)}</div>` : ""}`;
+
 async function readStream(r, onEvent) {
   const reader = r.body.getReader(), dec = new TextDecoder();
   let buf = "", done = null;
@@ -259,7 +263,7 @@ async function readStream(r, onEvent) {
       const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
       if (!line) continue;
       let ev; try { ev = JSON.parse(line); } catch { continue; }
-      if (ev.type === "done") done = ev; else if (ev.type === "error") throw new Error(ev.error || "The analyst failed.");
+      if (ev.type === "done") done = ev; else if (ev.type === "error") throw aiError(ev);
       else onEvent(ev);
     }
   }
@@ -292,7 +296,7 @@ async function investigate(target) {
       body: JSON.stringify({ target, screen: screen(), model: $("#model-pick").value || undefined }), signal: AbortSignal.timeout(150_000) })
       .catch((e) => { throw new Error(e?.name === "TimeoutError" ? "The investigation took too long. Try again, or investigate a single facility." : "Could not reach the analyst. Check your connection."); });
     let j;
-    if (!r.ok || !/ndjson/.test(r.headers.get("content-type") || "")) { j = await r.json().catch(() => ({})); throw new Error(j.error || `HTTP ${r.status}`); }
+    if (!r.ok || !/ndjson/.test(r.headers.get("content-type") || "")) { j = await r.json().catch(() => ({})); throw aiError(j, `HTTP ${r.status}`); }
     j = await readStream(r, (ev) => {
       if (ev.type === "target") head.innerHTML = `<b>INVESTIGATING: ${esc(ev.name)}</b>${ev.id ? ` <span class="dim">(${esc(ev.id)})</span>` : ""} <span class="thinking">PLANNING</span>` +
         (ev.others?.length ? `<div class="dim small">Also matched: ${ev.others.map((o) => `<button type="button" class="linkish" data-cmd="investigate ${esc(o.id)}">${esc(o.name)}</button>`).join(", ")}</div>` : "");
@@ -323,7 +327,7 @@ async function investigate(target) {
     scroll();
   } catch (e) {
     const w = head.querySelector(".thinking"); if (w) w.remove();
-    out.innerHTML = `<span class="err">ERR: ${esc(e.message)}</span>`;
+    out.innerHTML = errHtml(e);
   } finally {
     S.busy = false; $("#send").disabled = false; $("#prompt").focus();
   }
@@ -364,7 +368,7 @@ async function send(text) {
     let j;
     if (!r.ok || !/ndjson/.test(r.headers.get("content-type") || "")) {
       j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      if (!r.ok) throw aiError(j, `HTTP ${r.status}`);
     } else {
       j = await readStream(r, (ev) => {
         if (ev.type === "status") { const w = wait.querySelector(".thinking"); if (w) w.textContent = `PROCESSING: ${String(ev.text || "").toUpperCase()}`; }
@@ -386,7 +390,7 @@ async function send(text) {
     scroll();
   } catch (e) {
     wait.remove();
-    addMsg("bot", "ANALYST", `<span class="err">ERR: ${esc(e.message)}</span>`);
+    addMsg("bot", "ANALYST", errHtml(e));
   } finally {
     S.busy = false; $("#send").disabled = false; $("#prompt").focus();
   }

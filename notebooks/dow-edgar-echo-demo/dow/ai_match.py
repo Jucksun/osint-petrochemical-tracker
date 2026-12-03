@@ -48,8 +48,9 @@ DEMO = Path(__file__).resolve().parent.parent
 LABELS = DEMO / "eval" / "entity_labels.csv"
 DEFAULT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
-PROMPT_VERSION = "v1"  # bump when the prompt changes, so cached answers are re-judged
-BATCH = 15
+PROMPT_VERSION = "v2"  # bump when the prompt changes, so cached answers are re-judged
+# Facilities per LLM call. Bigger batches send the company background fewer times.
+BATCH = 20
 
 # Cloudflare neurons per million tokens (input, output), from the Workers AI pricing page.
 # The free plan gives 10,000 neurons a day; the run stops before --neuron-budget.
@@ -78,8 +79,11 @@ people and families with that surname, unrelated businesses, towns, streets, sch
 government agencies, independently owned gas stations that only carry the brand, assets the family
 sold, or a tiny minority stake. Answer "unsure" when the record does not tell you.
 Old records still count when the named company is a current subsidiary.
-Reply with JSON only, no other text:
-{"results":[{"id":1,"verdict":"yes|no|unsure","confidence":0-100,"reason":"at most 20 words"}]}"""
+Reply with compact JSON only, no other text. One entry per item: [id, verdict, confidence 0-100],
+verdict "y", "n" or "u". Add a reason of at most 10 words ONLY for "n" and "u". Example:
+{"r":[[1,"y",90],[2,"n",85,"window and door shop named Hess"],[3,"u",50,"no industry info"]]}"""
+# Output tokens cost ~8x input tokens on Workers AI, so the answer is kept short: a "yes" needs no
+# reason (the dossier shows the link evidence instead), and only rejections and doubts explain.
 
 
 # ------------------------------------------------------------------ data
@@ -269,8 +273,12 @@ class LLM:
         raise RuntimeError("LLM kept failing")
 
 
+VERDICTS = {"y": "yes", "yes": "yes", "n": "no", "no": "no", "u": "unsure", "unsure": "unsure"}
+
+
 def parse_results(text: str) -> dict[int, dict]:
-    """Pull {"results":[...]} out of a reply, tolerating code fences and chatter around it."""
+    """Pull the judge's answers out of a reply, tolerating code fences and chatter around it.
+    Accepts the compact {"r":[[id,"y",90,"reason"],...]} and the long {"results":[{...}]} form."""
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
         return {}
@@ -279,15 +287,21 @@ def parse_results(text: str) -> dict[int, dict]:
     except json.JSONDecodeError:
         return {}
     out = {}
-    for it in data.get("results", []) if isinstance(data, dict) else []:
+    items = (data.get("r") or data.get("results") or []) if isinstance(data, dict) else []
+    for it in items:
         try:
-            v = str(it.get("verdict", "")).lower().strip()
-            if v not in ("yes", "no", "unsure"):
+            if isinstance(it, dict):
+                i, v, c, why = it["id"], it.get("verdict"), it.get("confidence", 50), it.get("reason", "")
+            else:
+                it = list(it)
+                i, v, c, why = (it + [None, None, 50, ""][len(it):])[:4]
+            v = VERDICTS.get(str(v).lower().strip())
+            if v is None:
                 continue
-            conf = max(0.0, min(100.0, float(it.get("confidence", 50))))
-            out[int(it["id"])] = {"verdict": v, "confidence": conf,
-                                  "reason": re.sub(r"\s+", " ", str(it.get("reason", ""))).strip()[:200]}
-        except (TypeError, ValueError, KeyError):
+            conf = max(0.0, min(100.0, float(c)))
+            out[int(i)] = {"verdict": v, "confidence": conf,
+                           "reason": re.sub(r"\s+", " ", str(why or "")).strip()[:200]}
+        except (TypeError, ValueError, KeyError, IndexError):
             continue
     return out
 
@@ -295,7 +309,7 @@ def parse_results(text: str) -> dict[int, dict]:
 def judge_batch(llm: LLM, context: str, rows: list[dict]) -> dict[int, dict]:
     items = "\n".join(f"{i + 1}. {describe(r)} | Evidence: {evidence_text(r)}" for i, r in enumerate(rows))
     user = f"{context}\n\nFacilities:\n{items}\n\nJudge all {len(rows)} items. JSON only."
-    got = parse_results(llm.chat(SYSTEM, user))
+    got = parse_results(llm.chat(SYSTEM, user, max_tokens=40 + 25 * len(rows)))
     return {i: got[i + 1] for i in range(len(rows)) if i + 1 in got}
 
 
@@ -393,7 +407,8 @@ def run(con, emb, llm: LLM | None, companies=None, max_calls: int = 400,
         score = blend(p, j)
         out.append({"company": r["company"], "RegistryID": r["RegistryID"], "input_hash": r["input_hash"],
                     "score": round(score, 3), "verdict": verdict(score),
-                    "reason": j["reason"] if j and j.get("reason") else rule_reason(r, why),
+                    "reason": (j["reason"] if j and j.get("reason") else
+                               rule_reason(r, why) + (" AI judge agrees." if j and j["verdict"] == "yes" else "")),
                     "prior": round(p, 3), "industry_margin": r.get("industry_margin"),
                     "name_sim": r.get("name_sim"),
                     "llm_verdict": j["verdict"] if j else None,

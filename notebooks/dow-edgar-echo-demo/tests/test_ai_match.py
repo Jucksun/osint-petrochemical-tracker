@@ -83,6 +83,13 @@ def test_parse_results_tolerates_chatter_and_bad_items():
     assert ai_match.parse_results("{broken") == {}
 
 
+def test_parse_compact_format():
+    got = ai_match.parse_results('{"r":[[1,"y",92],[2,"n",80,"window shop named Hess"],[3,"u"],[4,"x",9]]}')
+    assert got[1] == {"verdict": "yes", "confidence": 92.0, "reason": ""}
+    assert got[2]["verdict"] == "no" and got[2]["reason"] == "window shop named Hess"
+    assert got[3]["verdict"] == "unsure" and got[3]["confidence"] == 50.0 and 4 not in got
+
+
 def test_prior_penalises_weak_evidence():
     strong, _ = ai_match.prior({"tier": "ex21_exact", "evidence": "ex21_exact+ghgrp_parent",
                                 "FacName": "SAMPLEOIL REFINERY", "FacNAICSCodes": "324110"})

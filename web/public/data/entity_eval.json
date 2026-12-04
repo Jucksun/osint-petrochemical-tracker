@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-03T00:11:29Z",
+ "generated_at": "2026-12-04T13:35:14Z",
  "labeled_pairs": 195,
  "unsure_excluded": 15,
  "threshold": 0.5,
@@ -41,6 +41,19 @@
    "fp": 25,
    "fn": 0,
    "tn": 8
+  },
+  {
+   "name": "Embeddings + LLM judge",
+   "model": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+   "precision": 0.927,
+   "recall": 0.944,
+   "f1": 0.936,
+   "accuracy": 0.892,
+   "n": 195,
+   "tp": 153,
+   "fp": 12,
+   "fn": 9,
+   "tn": 21
   }
  ],
  "examples": [
@@ -50,19 +63,29 @@
    "entity": "CHEVRON CORP",
    "label": false,
    "predicted": false,
-   "score": 0.328,
-   "reason": "Facility reported parent 'CHEVRON CORP' 1.2% to EPA in 2023; only a 1.2% ownership share, looks like a station, store, address or person, description reads like an industrial site.",
+   "score": 0.151,
+   "reason": "BPXA FLOW STATION #1, not a Chevron facility",
    "label_note": "GHGRP: Chevron holds only 1.2% of this BP-era Prudhoe Bay facility"
   },
   {
-   "facility": "HESS CORPORATION #09300",
+   "facility": "GORDON HESS",
    "company": "chevron",
    "entity": "chevron",
    "label": false,
    "predicted": false,
-   "score": 0.499,
-   "reason": "Name contains a company keyword only; looks like a station, store, address or person, description reads like an industrial site.",
-   "label_note": "Hess gas station sold in 2014"
+   "score": 0.247,
+   "reason": "window and door shop named Hess",
+   "label_note": "Person named Hess"
+  },
+  {
+   "facility": "MARATHON OIL CO BELLVUE TERMINAL  *",
+   "company": "conocophillips",
+   "entity": "Marathon Oil Corporation",
+   "label": false,
+   "predicted": false,
+   "score": 0.336,
+   "reason": "gas station, not oil operation",
+   "label_note": "Findlay OH terminal belongs to Marathon Petroleum, not ConocoPhillips"
   },
   {
    "facility": "DOW DELLA VALLE",
@@ -70,39 +93,29 @@
    "entity": "dow",
    "label": false,
    "predicted": false,
-   "score": 0.419,
-   "reason": "Name contains a company keyword only.",
+   "score": 0.196,
+   "reason": "residential address named Dow Della Valle",
    "label_note": "Unrelated business named Dow"
   },
   {
-   "facility": "LAKE DOW ESTATES SECTION 4 LOT 468",
-   "company": "dow",
-   "entity": "dow",
-   "label": false,
-   "predicted": false,
-   "score": 0.133,
-   "reason": "Name contains a company keyword only; looks like a station, store, address or person.",
-   "label_note": "Housing development named Lake Dow"
-  },
-  {
-   "facility": "OXYCHEM BRENTWOOD",
-   "company": "occidental",
-   "entity": "occidental",
+   "facility": "BASELL USA INC",
+   "company": "lyondellbasell",
+   "entity": "lyondellbasell",
    "label": true,
    "predicted": true,
-   "score": 0.511,
-   "reason": "Name contains a company keyword only.",
+   "score": 0.6,
+   "reason": "research not a chemical facility",
    "label_note": ""
   },
   {
-   "facility": "OCCIDENTAL IE&P FLIGHT OPS",
-   "company": "occidental",
-   "entity": "occidental",
+   "facility": "CHEVRON PHILLIPS CHEMICAL CO.",
+   "company": "phillips66",
+   "entity": "phillips66",
    "label": true,
    "predicted": true,
-   "score": 0.515,
-   "reason": "Name contains a company keyword only; description reads like an industrial site.",
-   "label_note": ""
+   "score": 0.614,
+   "reason": "no industry info",
+   "label_note": "Chevron Phillips Chemical: 50/50 joint venture"
   },
   {
    "facility": "HESS CORPORATION #09374",
@@ -110,19 +123,19 @@
    "entity": "chevron",
    "label": false,
    "predicted": true,
-   "score": 0.654,
-   "reason": "Name contains a company keyword only; looks like a station, store, address or person, description reads like an industrial site.",
+   "score": 0.896,
+   "reason": "Name contains a company keyword only; looks like a station, store, address or person, description reads like an industrial site. AI judge agrees.",
    "label_note": "Hess sold its gas stations in 2014; Chevron bought Hess Corp in 2025 without them"
   },
   {
-   "facility": "GORDON HESS",
+   "facility": "HESS CORPORATION #09300",
    "company": "chevron",
    "entity": "chevron",
    "label": false,
    "predicted": true,
-   "score": 0.705,
-   "reason": "Name contains a company keyword only; description reads like an industrial site.",
-   "label_note": "Person named Hess"
+   "score": 0.85,
+   "reason": "Name contains a company keyword only; looks like a station, store, address or person, description reads like an industrial site. AI judge agrees.",
+   "label_note": "Hess gas station sold in 2014"
   },
   {
    "facility": "MARATHON OIL",
@@ -130,8 +143,8 @@
    "entity": "Marathon Oil Corporation",
    "label": false,
    "predicted": true,
-   "score": 0.987,
-   "reason": "Name equals subsidiary 'Marathon Oil Corporation' from the SEC filing; description reads like an industrial site.",
+   "score": 0.996,
+   "reason": "name equals subsidiary 'Marathon Oil Corporation'",
    "label_note": "Old Marathon Oil downstream terminal: went to Marathon Petroleum in 2011, not ConocoPhillips"
   },
   {
@@ -140,8 +153,8 @@
    "entity": "Marathon Oil Corporation",
    "label": false,
    "predicted": true,
-   "score": 0.982,
-   "reason": "Name equals subsidiary 'Marathon Oil Corporation' from the SEC filing; description reads like an industrial site.",
+   "score": 0.995,
+   "reason": "name equals subsidiary 'Marathon Oil Corporation'",
    "label_note": "Old Marathon Oil downstream terminal: Marathon Petroleum, not ConocoPhillips"
   }
  ]

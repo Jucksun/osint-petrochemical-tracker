@@ -117,7 +117,7 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/1751788/000175178820000007/0001751788-20-000007-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:38+00:00"
+  "fetched_at": "2026-12-04T06:42:57+00:00"
  },
  "chevron": {
   "parent": "chevron",
@@ -248,7 +248,7 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341019000008/0000093410-19-000008-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:37+00:00"
+  "fetched_at": "2026-12-04T06:42:56+00:00"
  },
  "conocophillips": {
   "parent": "conocophillips",
@@ -379,7 +379,7 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/1163165/000119312519043841/0001193125-19-043841-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:38+00:00"
+  "fetched_at": "2026-12-04T06:42:56+00:00"
  },
  "exxonmobil": {
   "parent": "exxonmobil",
@@ -510,7 +510,7 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408819000010/0000034088-19-000010-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:39+00:00"
+  "fetched_at": "2026-12-04T06:42:57+00:00"
  },
  "lyondellbasell": {
   "parent": "lyondellbasell",
@@ -641,7 +641,7 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/1489393/000148939319000011/0001489393-19-000011-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:39+00:00"
+  "fetched_at": "2026-12-04T06:42:58+00:00"
  },
  "marathon": {
   "parent": "marathon",
@@ -772,7 +772,7 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/1510295/000151029519000014/0001510295-19-000014-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:40+00:00"
+  "fetched_at": "2026-12-04T06:42:58+00:00"
  },
  "occidental": {
   "parent": "occidental",
@@ -903,7 +903,7 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/797468/000079746819000004/0000797468-19-000004-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:40+00:00"
+  "fetched_at": "2026-12-04T06:42:59+00:00"
  },
  "phillips66": {
   "parent": "phillips66",
@@ -1034,7 +1034,7 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/1534701/000153470119000063/0001534701-19-000063-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:41+00:00"
+  "fetched_at": "2026-12-04T06:42:59+00:00"
  },
  "shell": {
   "parent": "shell",
@@ -1165,7 +1165,7 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/1306965/000156459019007740/0001564590-19-007740-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:41+00:00"
+  "fetched_at": "2026-12-04T06:42:59+00:00"
  },
  "valero": {
   "parent": "valero",
@@ -1296,6 +1296,6 @@
     "source_url": "https://www.sec.gov/Archives/edgar/data/1035002/000103500219000008/0001035002-19-000008-index.htm"
    }
   ],
-  "fetched_at": "2026-12-02T21:46:42+00:00"
+  "fetched_at": "2026-12-04T06:43:00+00:00"
  }
 }

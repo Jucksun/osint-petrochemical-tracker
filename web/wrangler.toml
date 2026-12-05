@@ -29,6 +29,9 @@ LLM_API_BASE = ""
 # JSON list; the first option is the default and should have no limit. Example with a paid model later:
 # MODEL_OPTIONS = '[{"id":"fast","label":"Fast"},{"id":"thorough","label":"Thorough","models":["@cf/zai-org/glm-4.7-flash"],"daily_limit":15,"max_tokens":2500,"round_seconds":40},{"id":"pro","label":"Pro","models":["ext:gpt-4.1-mini"],"daily_limit":5,"site_daily_limit":200}]'
 MODEL_OPTIONS = ""
+# AI tokens each visitor (by IP) may use per week, counting everything the model reads and writes.
+# Resets Monday 00:00 UTC. Cached answers are free. 0 turns the cap off.
+WEEKLY_TOKEN_LIMIT = "10000"
 
 # PR/branch builds run `cd web && npx wrangler preview`, which needs this block. Previews don't
 # inherit production bindings or vars, so the ones the Worker reads are repeated here. No routes:
@@ -43,3 +46,6 @@ CHAT_MODELS = "@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/meta/llama-4-scout-1
 AI_GATEWAY = ""
 LLM_API_BASE = ""
 MODEL_OPTIONS = ""
+# AI tokens each visitor (by IP) may use per week, counting everything the model reads and writes.
+# Resets Monday 00:00 UTC. Cached answers are free. 0 turns the cap off.
+WEEKLY_TOKEN_LIMIT = "10000"

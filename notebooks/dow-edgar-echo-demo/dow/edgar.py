@@ -110,7 +110,10 @@ def parse_exhibit21(html: str) -> pd.DataFrame:
                 continue
             if re.search(r"jurisdiction|name of subsidiary|subsidiar", cells[0] + cells[-1], re.I):
                 continue
-            rows.append({"name": cells[0], "jurisdiction": cells[-1]})
+            # Some lists (Shell's 20-F Exhibit 8) end with an ownership % column: use the last
+            # cell that is not a number as the jurisdiction.
+            words = [c for c in cells[1:] if not re.fullmatch(r"[\d.,%\s]+", c)]
+            rows.append({"name": cells[0], "jurisdiction": words[-1] if words else cells[-1]})
     return pd.DataFrame(rows, columns=["name", "jurisdiction"]).drop_duplicates()
 
 

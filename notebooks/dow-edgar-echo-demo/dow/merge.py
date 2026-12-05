@@ -153,3 +153,21 @@ def summarize_companies(echo_df: pd.DataFrame, links: pd.DataFrame) -> pd.DataFr
         needs_review=("needs_review", "sum")).reset_index()
     g["rank"] = g["tier"].map(TIER_RANK)
     return g.sort_values(["company", "rank"]).drop(columns="rank").reset_index(drop=True)
+
+
+US_MARKERS = re.compile(r"\b(UNITED STATES|U\.?\s?S\.?A?\.?|USA)\b")
+STATE_CODES = {"AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA",
+               "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ",
+               "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT",
+               "VA", "WA", "WV", "WI", "WY", "DC"}
+
+
+def is_us(jurisdiction) -> bool:
+    """True for 'Delaware', 'US, Delaware', 'United States', 'Texas (USA)', 'DE' and similar."""
+    from .config import STATE_NAMES
+    j = re.sub(r"\s+", " ", str(jurisdiction or "").upper()).strip()
+    if not j or j == "NAN":
+        return False
+    if j in STATE_NAMES or j in STATE_CODES or US_MARKERS.search(j):
+        return True
+    return any(re.search(r"\b" + re.escape(st) + r"\b", j) for st in STATE_NAMES)

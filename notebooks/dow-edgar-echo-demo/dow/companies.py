@@ -98,7 +98,7 @@ COMPANIES: dict[str, Company] = {c.key: c for c in [
     Company(
         key="lyondellbasell", name="LyondellBasell", ciks=(1489393,), expect_name=r"LYONDELL",
         seed_tokens=("LYONDELL", "EQUISTAR", "BASELL", "HOUSTON REFINING"),
-        ghgrp_parent=("LYONDELL", "EQUISTAR"),
+        ghgrp_parent=("LYONDELLBASELL", "LYONDELL", "EQUISTAR"),
         tags=("chemicals",)),
     Company(
         key="formosa", name="Formosa Plastics (US)", ciks=(),

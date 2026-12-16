@@ -9,4 +9,4 @@ Please visit [https://petrochemicals.jacksonsobservatory.com] To see the project
 AI Evals for Petrochemical Tracker: [https://petrochemicals.jacksonsobservatory.com/eval]
 ##
 
-You can read more about this project in osint-petrochemical-tracker/docs/pitch.pdf
+

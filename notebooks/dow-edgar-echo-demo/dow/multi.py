@@ -27,8 +27,8 @@ import pandas as pd
 
 from . import echo, edgar, ghgrp
 from .companies import COMPANIES, INDUSTRIAL_NAICS, Company, get
-from .config import OUT_DIR, STATE_NAMES
-from .merge import LINK_COLS, link_company, norm, summarize_companies
+from .config import OUT_DIR
+from .merge import LINK_COLS, is_us, link_company, norm, summarize_companies
 
 DEFAULT_DB = OUT_DIR / "tracker.duckdb"
 PER_COMPANY = ["filer", "filing", "ex21_entity", "facility_link"]
@@ -139,7 +139,8 @@ def edgar_part(con, c: Company, refetch: bool):
     old = _table(con, "ex21_entity")
     if not refetch and not old.empty and "company" in old:
         old = old[(old["company"] == c.key) & (old["accession"] == latest)]
-        if not old.empty:
+        numeric = old["jurisdiction"].astype(str).str.fullmatch(r"[\d.,%\s]+").mean() if not old.empty else 0
+        if not old.empty and numeric < 0.5:  # older parser stored ownership % as the jurisdiction
             print(f"Exhibit {c.exhibit} unchanged ({latest}); reusing {len(old)} stored entities.")
             return filers, filings, old.drop(columns="company")
     try:
@@ -164,7 +165,7 @@ def ghgrp_only_rows(g: pd.DataFrame) -> pd.DataFrame:
 def run_company(con, c: Company, a) -> dict:
     print(f"\n=== {c.name} ({c.key}) ===")
     filers, filings, ex21 = edgar_part(con, c, a.refetch_exhibits)
-    us = ex21[ex21["jurisdiction"].str.upper().str.strip().isin(STATE_NAMES)] if not ex21.empty else ex21
+    us = ex21[ex21["jurisdiction"].map(is_us)] if not ex21.empty else ex21
     names = [norm(n) for n in us["name"]] if not us.empty else []
     queries = list(dict.fromkeys(list(c.seed_tokens) + names))[:len(c.seed_tokens) + a.max_queries]
     cache = None if a.no_cache else echo.Cache(Path(a.cache_dir), a.cache_days)

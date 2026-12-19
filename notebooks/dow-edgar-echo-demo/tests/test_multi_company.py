@@ -290,3 +290,23 @@ def test_refresh_with_no_links_is_not_fresh(tmp_path):
     multi.save_registry(con)
     multi.mark_refreshed(con, "exxonmobil", {})
     assert not multi.is_fresh(con, "exxonmobil", 7)
+
+
+def test_us_jurisdictions_in_the_formats_seen_live():
+    from dow.merge import is_us
+    for j in ["Delaware", "US, Delaware", "United States", "U.S.", "Texas (USA)", "DE", "us, michigan"]:
+        assert is_us(j), j
+    for j in ["Netherlands", "England", "Germany", "", None, "100.0", "Indiana Jones Ltd UK"[:0]]:
+        assert not is_us(j), j
+
+
+def test_ownership_column_is_not_the_jurisdiction():
+    html = """<table><tr><td>Shell Oil Company</td><td>United States</td><td>100.0</td></tr>
+    <tr><td>Shell Nederland BV</td><td>Netherlands</td><td>50%</td></tr></table>"""
+    df = edgar.parse_exhibit21(html)
+    assert df["jurisdiction"].tolist() == ["United States", "Netherlands"]
+
+
+def test_lyondellbasell_ghgrp_pattern_matches_its_own_name():
+    assert ghgrp.parent_share("LYONDELLBASELL INDUSTRIES NV (100%)", "LYONDELLBASELL")
+    assert "LYONDELLBASELL" in COMPANIES["lyondellbasell"].ghgrp_parent

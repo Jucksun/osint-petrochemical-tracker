@@ -18,6 +18,7 @@ binding = "AI"
 [vars]
 CHAT_MODELS = "@cf/zai-org/glm-4.7-flash,@cf/qwen/qwen3-30b-a3b-fp8,@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 AI_GATEWAY = ""
+WEEKLY_TOKEN_LIMIT = "10000"
 
 [previews]
 
@@ -27,3 +28,4 @@ binding = "AI"
 [previews.vars]
 CHAT_MODELS = "@cf/zai-org/glm-4.7-flash,@cf/qwen/qwen3-30b-a3b-fp8,@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 AI_GATEWAY = ""
+WEEKLY_TOKEN_LIMIT = "10000"

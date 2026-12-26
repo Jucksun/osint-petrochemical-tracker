@@ -251,6 +251,9 @@ const screen = () => ({ selected: S.sel, tab: S.tab, company: S.company, state: 
 function aiError(j, fallback = "The analyst failed.") { const e = new Error(j.error || fallback); e.detail = j.code ? "" : j.detail || ""; return e; }
 const errHtml = (e) => `<span class="err">ERR: ${esc(e.message)}</span>${e.detail ? `<div class="dim small">Reason: ${esc(e.detail)}</div>` : ""}`;
 
+// The visitor's remaining weekly AI allowance, sent by the Worker with each fresh answer.
+const tokensLeft = (j) => (typeof j.tokens_left === "number" ? `, ${j.tokens_left.toLocaleString("en-US")} AI tokens left this week` : "");
+
 async function readStream(r, onEvent) {
   const reader = r.body.getReader(), dec = new TextDecoder();
   let buf = "", done = null;
@@ -311,7 +314,7 @@ async function investigate(target) {
     });
     const w = head.querySelector(".thinking"); if (w) w.remove();
     if (j.model) $("#model").textContent = "MODEL: " + j.model.split("/").pop().toUpperCase();
-    m.querySelector(".who").innerHTML = `ANALYST <span class="dim">(investigation, ${((Date.now() - t0) / 1000).toFixed(1)}s${j.cached ? ", cached" : ""}${j.steps?.length ? `, ${j.steps.length} lookups` : ""})</span>`;
+    m.querySelector(".who").innerHTML = `ANALYST <span class="dim">(investigation, ${((Date.now() - t0) / 1000).toFixed(1)}s${j.cached ? ", cached" : ""}${j.steps?.length ? `, ${j.steps.length} lookups` : ""}${tokensLeft(j)})</span>`;
     for (const s of j.steps || []) { steps.set(s.n, { ...s, state: s.ok ? "done" : "failed" }); drawStep(steps.get(s.n)); }
     if (j.kind === "none") { list.remove(); head.innerHTML = ""; }
     const facts = (j.facts || []).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
@@ -380,7 +383,7 @@ async function send(text) {
     }
     wait.remove();
     if (j.model) $("#model").textContent = "MODEL: " + j.model.split("/").pop().toUpperCase();
-    const m = addMsg("bot", `ANALYST <span class="dim">(${((Date.now() - t0) / 1000).toFixed(1)}s${j.cached ? ", cached" : ""}${j.tools?.length ? ", tools: " + esc([...new Set(j.tools)].join(", ")) : ""})</span>`, "");
+    const m = addMsg("bot", `ANALYST <span class="dim">(${((Date.now() - t0) / 1000).toFixed(1)}s${j.cached ? ", cached" : ""}${j.tools?.length ? ", tools: " + esc([...new Set(j.tools)].join(", ")) : ""}${tokensLeft(j)})</span>`, "");
     const body = m.querySelector(".t");
     body.innerHTML = renderMarkdown(j.answer || "", { sources: j.sources || [] });
     body.appendChild(attachments(j.actions, j.sources, [...(j.notice ? [j.notice] : []), ...(j.warnings || [])]));

@@ -404,3 +404,39 @@ test("aiFailure explains the Workers AI daily limit and keeps the raw reason oth
   assert.equal(other.code, undefined);
   assert.match(other.detail, /timed out/);
 });
+
+import { weekStart, msToNextWeek, weeklyLimit } from "../src/models.js";
+
+test("weekly token allowance: counts model tokens per visitor, then blocks with a clear message", async () => {
+  resetQuotas();
+  const e = env(null, { WEEKLY_TOKEN_LIMIT: "3000" });
+  const ask = async (ip) => {
+    const ai = scripted(() => ({ response: "The records do not say.", usage: { total_tokens: 1200 } })); e.AI = ai;
+    const r = await worker.fetch(post({ message: "q" }, { "cf-connecting-ip": ip }), e);
+    return { r, j: await r.json(), calls: ai.calls.length };
+  };
+  let a = await ask("5.5.5.5");
+  assert.equal(a.r.status, 200); assert.equal(a.j.tokens_left, 1800);
+  a = await ask("5.5.5.5");
+  assert.equal(a.j.tokens_left, 600);
+  a = await ask("5.5.5.5"); // still under the cap when asked, so it runs and goes over
+  assert.equal(a.r.status, 200); assert.equal(a.j.tokens_left, 0);
+  a = await ask("5.5.5.5");
+  assert.equal(a.r.status, 429); assert.equal(a.calls, 0, "no model call once over");
+  assert.equal(a.j.code, "weekly_limit");
+  assert.match(a.j.error, /this week's AI allowance \(3,000 tokens per visitor\)\. It resets Monday 00:00 UTC, in \d/);
+  assert.equal((await ask("6.6.6.6")).r.status, 200, "per visitor");
+});
+
+test("weekly token allowance: estimates tokens when the model reports none, and 0 turns it off", async () => {
+  resetQuotas();
+  const e = env(scripted("The records do not say."));
+  const j = await (await worker.fetch(post({ message: "q" }, { "cf-connecting-ip": "7.7.7.7" }), e)).json();
+  assert.ok(j.tokens_left < 10_000 && j.tokens_left > 5_000, String(j.tokens_left));
+  const off = await (await worker.fetch(post({ message: "q" }, { "cf-connecting-ip": "7.7.7.8" }), env(scripted("The records do not say."), { WEEKLY_TOKEN_LIMIT: "0" }))).json();
+  assert.equal(off.tokens_left, undefined);
+  assert.equal(weeklyLimit({}), 10_000); assert.equal(weeklyLimit({ WEEKLY_TOKEN_LIMIT: "0" }), 0);
+  const thu = Date.parse("2026-12-03T21:00:00Z");
+  assert.equal(new Date(weekStart(thu)).toISOString(), "2026-11-30T00:00:00.000Z");
+  assert.equal(msToNextWeek(thu), Date.parse("2026-12-07T00:00:00Z") - thu);
+});

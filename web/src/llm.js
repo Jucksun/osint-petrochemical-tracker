@@ -75,6 +75,11 @@ function timeout(ms, what) {
   return { p, clear: () => clearTimeout(t) };
 }
 
+// Rough token count (about 4 characters a token), used for the weekly allowance when the provider
+// reports no usage. env.METER, when set by the Worker, collects the tokens of one request.
+export const estimateTokens = (text) => Math.ceil(String(text || "").length / 4);
+const meter = (env, n) => { if (env?.METER && n > 0) env.METER.tokens += n; };
+
 async function callProvider(env, model, messages, { maxTokens, stream }) {
   if (model.startsWith("ext:")) {
     if (!env.LLM_API_BASE || !env.LLM_API_KEY) throw new Error("LLM_API_BASE or LLM_API_KEY is not set");
@@ -102,7 +107,7 @@ export async function chat(env, messages, { maxTokens = 800, timeoutMs = 25_000,
   for (const model of models) {
     const left = timeoutMs - (Date.now() - started);
     if (left < 1500) { errors.push(`${model}: skipped, out of time`); continue; }
-    let got = "";
+    let got = "", usage = null;
     const total = timeout(left, "timed out");
     try {
       const first = timeout(Math.min(firstTokenMs, left), "no reply");
@@ -124,14 +129,18 @@ export async function chat(env, messages, { maxTokens = 800, timeoutMs = 25_000,
         } finally { firstPiece.clear(); }
       } else {
         got = extractText(res);
+        usage = Number(res?.usage?.total_tokens) || null;
         if (got) onText?.(got);
       }
       total.clear();
+      meter(env, usage || estimateTokens(messages.map((m) => m.content).join("\n")) + estimateTokens(got));
       const text = clean(got);
       if (text) return { text, model };
       errors.push(`${model}: empty response`);
     } catch (e) {
       total.clear();
+      // A model that failed after starting still read the prompt; count it with whatever it wrote.
+      if (got) meter(env, estimateTokens(messages.map((m) => m.content).join("\n")) + estimateTokens(got));
       // Once text has reached the visitor, switching models would mix two answers.
       if (got) { const text = clean(got); if (text) return { text, model, partial: true }; }
       errors.push(`${model}: ${e?.message || e}`);

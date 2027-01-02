@@ -50,10 +50,10 @@ async function readCount(origin, key) {
   return hit ? Number(await hit.text()) || 0 : 0;
 }
 
-async function writeCount(origin, key, n, now) {
+async function writeCount(origin, key, n, now, ttl = secondsLeftToday(now)) {
   const cache = globalThis.caches?.default;
   if (!cache) { mem.set(key, n); return; }
-  await cache.put(new Request(`${origin}/api/_quota/${key}`), new Response(String(n), { headers: { "cache-control": `public, max-age=${secondsLeftToday(now)}` } })).catch(() => {});
+  await cache.put(new Request(`${origin}/api/_quota/${key}`), new Response(String(n), { headers: { "cache-control": `public, max-age=${ttl}` } })).catch(() => {});
 }
 
 async function keys(option, ip, now) {
@@ -79,5 +79,39 @@ export async function take(option, ip, origin, now = Date.now()) {
   await Promise.all([writeCount(origin, k.user, u + 1, now), writeCount(origin, k.site, s + 1, now)]);
   return true;
 }
+
+/* ---------- weekly token allowance ---------- */
+// Each visitor (hashed IP) gets WEEKLY_TOKEN_LIMIT tokens of AI work a week (default 10,000; 0 turns it
+// off), counting everything the model reads and writes, which is what Workers AI bills. Cached answers
+// are free. Resets Monday 00:00 UTC. Same soft, per-data-centre storage as the daily limits above.
+export const DEFAULT_WEEKLY_TOKENS = 10_000;
+export const weeklyLimit = (env) => {
+  const n = Number(env?.WEEKLY_TOKEN_LIMIT);
+  return env?.WEEKLY_TOKEN_LIMIT === undefined || env?.WEEKLY_TOKEN_LIMIT === "" || !Number.isFinite(n) ? DEFAULT_WEEKLY_TOKENS : Math.max(0, Math.floor(n));
+};
+// Start of this week (Monday 00:00 UTC) and the time until the next one.
+export function weekStart(now = Date.now()) {
+  const d = new Date(Date.parse(day(now) + "T00:00:00Z"));
+  return d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000;
+}
+export const msToNextWeek = (now = Date.now()) => weekStart(now) + 7 * 86_400_000 - now;
+const weekKey = (ip, now) => sha(`${new Date(weekStart(now)).toISOString().slice(0, 10)}|tokens|${ip}`);
+
+export async function weekUsed(ip, origin, now = Date.now()) { return readCount(origin, await weekKey(ip, now)); }
+export async function addWeekUse(ip, origin, tokens, now = Date.now()) {
+  if (!(tokens > 0)) return;
+  const k = await weekKey(ip, now);
+  const used = await readCount(origin, k);
+  await writeCount(origin, k, used + Math.ceil(tokens), now, Math.max(60, Math.ceil(msToNextWeek(now) / 1000)));
+}
+
+// "2d 5h", "3h 10m", "12m"
+export function waitText(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60_000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m}m`;
+}
+export const weeklyLimitError = (limit, now = Date.now()) => ({ code: "weekly_limit", error:
+  `You have used this week's AI allowance (${limit.toLocaleString("en-US")} tokens per visitor). It resets Monday 00:00 UTC, in ${waitText(msToNextWeek(now))}. ` +
+  "The map, tables and instant commands (type help) still work." });
 
 export function resetQuotas() { mem.clear(); } // for tests

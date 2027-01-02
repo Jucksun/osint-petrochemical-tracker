@@ -204,6 +204,17 @@ paid `ext:` model with a small limit). Each option: `id`, `label`, `note`, `mode
 `CHAT_MODELS` as fallback), `daily_limit` (per visitor), `site_daily_limit`, and for thinking models
 `max_tokens` and `round_seconds`.
 
+### Weekly token allowance
+
+On top of that, each visitor (by IP) gets `WEEKLY_TOKEN_LIMIT` AI tokens a week, set in `wrangler.toml`
+(default 10,000; `"0"` turns it off). It counts everything the model reads and writes (the system prompt,
+tool results and the answer), which is what Workers AI bills, using the model's reported usage or about
+4 characters a token. A typical question uses about 2,000 to 6,000 tokens and an investigation more, so
+10,000 is roughly 2 to 4 questions a week. Cached answers are free. Each answer shows the tokens left this
+week; once they are gone, the terminal says so and when it resets (Monday 00:00 UTC), and instant commands
+still work. Like the daily limits, it is a soft limit kept in Cloudflare's cache. The evaluation's
+"live site" mode goes through this limit too, so use direct mode for it.
+
 ## Change the AI model
 
 Edit `CHAT_MODELS` in `wrangler.toml` (comma-separated; first that answers wins; the rest are fallbacks).
